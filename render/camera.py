@@ -40,7 +40,7 @@ class Camera:
     """
 
     def __init__(self, target, distance, azimuth_deg, elevation_deg, fov_deg, width, height,
-                 roll_deg=0.0):
+                 roll_deg=0.0, shift_y=0.0):
         self.target = np.asarray(target, float)
         self.distance = float(distance)
         az = np.radians(azimuth_deg)
@@ -62,6 +62,7 @@ class Camera:
         self.height = int(height)
         self.fov = np.radians(fov_deg)
         self.f = 0.5 * self.height / np.tan(0.5 * self.fov)
+        self.shift_y = float(shift_y)     # principal point moved down by this many pixels
 
     def project(self, pos):
         """Pixel x, pixel y (pixel centres at integer + 0.5) and depth in kpc."""
@@ -69,7 +70,7 @@ class Camera:
         z = pc[:, 2]
         with np.errstate(divide="ignore", invalid="ignore"):
             px = 0.5 * self.width + self.f * pc[:, 0] / z
-            py = 0.5 * self.height - self.f * pc[:, 1] / z
+            py = 0.5 * self.height - self.f * pc[:, 1] / z + self.shift_y
         return px, py, z
 
     def kpc_per_pixel_at_target(self):

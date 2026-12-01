@@ -201,7 +201,8 @@ class Renderer:
         self.out_dir = _abs(cfg["out"])
         cam = cfg.get("camera", {})
         self.cam_key = cam.get("key", "time_gyr")
-        self.c_dist = Curve(cam.get("distance_kpc", 150.0))
+        dk = cam.get("distance_kpc", 150.0)
+        self.c_dist = Curve(150.0 if dk == "auto" else dk)     # "auto": set per frame by the caller
         self.c_elev = Curve(cam.get("elevation_deg", 30.0))
         self.c_azk = Curve(cam.get("azimuth_keys", 0.0))
         self.az0 = float(cam.get("azimuth_deg", 0.0))

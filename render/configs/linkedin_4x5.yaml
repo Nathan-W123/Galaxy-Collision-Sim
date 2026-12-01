@@ -1,0 +1,63 @@
+# LinkedIn re-cut: 1080x1350 (4:5), 30 fps, no audio, 21.5 s.
+# Structure: opener (headline over the crossing tidal arcs, slow push-in) -> setup (t = 0)
+# -> process (clock 0 -> 2.2 Gyr, callouts at the measured event times) -> result -> end card.
+# Numbers come from output/runs/linkedin_collision_72k/cut_metrics.json (render/cut_metrics.py).
+run: output/runs/linkedin_collision_72k
+out: output/renders/linkedin_4x5
+video_name: galaxy_collision_4x5.mp4
+width: 1080
+height: 1350
+fps: 30
+crf: 16
+fade_frames: 6
+
+segments:
+  opener:  {frames: 45, start_gyr: 0.40, every_myr: 2, push_in: 0.035, distance_scale: 0.75}   # 1.5 s
+  setup:   {frames: 60, every_myr: 1}                                     # 2.0 s, t = 0.000 -> 0.059
+  process: {frames: 375,                                                  # 12.5 s, -> 2.2 Gyr
+            speed: [[0.0, 5], [0.18, 5], [0.22, 2.5], [0.48, 2.5], [0.6, 7], [1.15, 7],
+                    [1.25, 4], [1.6, 4], [1.75, 9], [2.2, 9]]}
+  result:  {frames: 105}                                                  # 3.5 s, final snapshot
+  endcard: {frames: 60, dim: 0.55}                                        # 2.0 s, final snapshot
+
+camera:                       # presentation only; keyed by simulation time (Gyr)
+  fov_deg: 38
+  shift_y_px: 85              # centre the galaxies between the headline band and the clock
+  distance_kpc: auto          # computed from the snapshots: 99.5 % of stars between the text bands
+  auto: {percentile: 99.5, percentile_result: 97.5, margin: 1.04, min_distance_kpc: 120,
+         max_window_frames: 12, smooth_frames: 8}
+  elevation_deg: [[0.0, 52], [0.4, 42], [1.5, 34], [2.2, 32]]
+  azimuth_deg: -55
+  azimuth_keys: [[0.0, 0.0], [2.2, 30.0]]
+  end_orbit_deg: 22           # slow orbit over the result + end card
+  end_zoom: 0.07
+
+layout: {margin: 64, headline_px: 68, caption_px: 48, clock_px: 48, top: 64, gap: 26, bar_px: 6, clock_gap: 26}
+
+text:
+  headline: "I collided two galaxies\non my laptop."
+  setup: "Two spiral galaxies · {n_stars:,} stars ·\nlive dark-matter halos"
+  callouts:
+    - {text: "First pass: {first_pass_kpc:.1f} kpc apart", at: first_pass, seconds: 1.5}
+    - {text: "Tidal tails reach {tail_reach_kpc:.0f} kpc", at: first_apocentre, seconds: 1.5}
+    - {text: "Nuclei merge: {merge_gyr:.2f} billion years", at: nuclei_merge, seconds: 1.5}
+  result_1: "{t_end:.1f} billion years later:\nan elliptical galaxy."
+  result_2: "{flung_pct:.1f}% of stars flung beyond 30 kpc"
+  end_1: "Galaxy-Collision-Sim"
+  end_2: "Built from scratch in\nPython · NumPy · SciPy · Numba"
+  clock: "{t:.2f} billion years"
+
+style:                        # look B (crisp stars + smooth light) on pure black
+  background: [0, 0, 0]
+  vignette: 0.0
+  dither: false
+  knn: 24
+  kernel_scale: 0.34
+  h_max_kpc: 1.6
+  density_lo: 2.0e6
+  density_hi: 3.0e9
+  exposure: 1.35
+  diffuse_weight: 0.75
+  clarity: {amount: 0.6, radius_px: 8.0}
+  points: {enabled: true, sigma_px: 0.6, gain: 1.3, weight: 0.9}
+  bloom: {strength: 0.2, threshold: 0.6, radii: [0.002, 0.006, 0.015], weights: [0.6, 0.3, 0.1]}
