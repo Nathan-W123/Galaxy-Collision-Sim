@@ -1,0 +1,39 @@
+# LinkedIn 4:5 cut: two spiral galaxies with exactly 72,000 star particles (2 x 36,000:
+# 28,800 disk + 7,200 bulge each) and live dark-matter halos (2 x 25,000 particles).
+# Same test galaxies and orbit as preview_collision_100k.yaml; only particle numbers differ.
+# A snapshot is written every 1 Myr so every on-screen time and number can be measured.
+name: linkedin_collision_72k
+seed: 20251113
+
+simulation:
+  t_end_gyr: 2.2
+  dt_myr: 1.0
+  softening_kpc: 0.2
+  solver: tree
+  theta: 0.6
+  leaf_size: 8
+
+output:
+  render:
+    every_myr: 1
+  checkpoint_every_myr: 500
+
+test_galaxy: &galaxy
+  vc_method: freeman
+  halo:  {mass: 50.0, scale_radius: 20.0, r_max: 150.0, n: 25000}
+  bulge: {mass: 1.0,  scale_radius: 0.6,  r_max: 10.0,  n: 7200}
+  disk:  {mass: 4.0,  scale_length: 3.0,  scale_height: 0.3, r_max: 24.0, toomre_q: 1.5, n: 28800}
+
+galaxies:
+  - name: A
+    model: *galaxy
+    spin: [0.0, 0.0, 1.0]
+  - name: B
+    model: *galaxy
+    spin_angles: {theta_deg: 45.0, phi_deg: 30.0}
+
+orbit:
+  type: kepler
+  separation_kpc: 100.0
+  pericenter_kpc: 12.0
+  eccentricity: 1.0
