@@ -29,8 +29,8 @@ camera:                       # presentation only; keyed by simulation time (Gyr
   elevation_deg: [[0.0, 52], [0.4, 42], [1.5, 34], [2.2, 32]]
   azimuth_deg: -55
   azimuth_keys: [[0.0, 0.0], [2.2, 30.0]]
-  end_orbit_deg: 22           # slow orbit over the result + end card
-  end_zoom: 0.07
+  end_orbit_deg: 36           # orbit over the result + end card (keeps visible motion)
+  end_zoom: 0.10
 
 layout: {margin: 64, headline_px: 68, caption_px: 48, clock_px: 48, top: 64, gap: 26, bar_px: 6, clock_gap: 26}
 
