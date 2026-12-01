@@ -211,6 +211,15 @@ The particle split was chosen from this test. Its results are in `output/logs/he
 . .venv/bin/activate && for v in a_100k_default b_100k_halo_heavy c_200k_dt2 d_200k_halo_heavy; do python -m nbody.run scenarios/heating/$v.yaml --out output/heating; done && python benchmarks/heating_report.py output/heating/heating_*
 ```
 
+### LinkedIn 4:5 cut (galaxy_collision_4x5.mp4)
+
+A 21.5 s vertical cut. It is built from a dedicated 72,000-star run with one snapshot per
+Myr; every on-screen number is measured by `render/cut_metrics.py`.
+
+```bash
+. .venv/bin/activate && python -m nbody.run scenarios/linkedin_72k.yaml && python -m render.cut_metrics output/runs/linkedin_collision_72k && python -m render.linkedin_cut render/configs/linkedin_4x5.yaml && python -m render.check_cut output/renders/linkedin_4x5/galaxy_collision_4x5.mp4
+```
+
 ## The renderer (`render/`)
 
 The renderer reads only snapshot files. Each frame:

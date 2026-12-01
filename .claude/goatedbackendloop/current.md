@@ -1,5 +1,5 @@
 # Current task
-Status: building
+Status: done
 Request: LinkedIn 4:5 re-cut (1080x1350, 30 fps, 19-22 s, no audio): opener / setup / process / result / end card; every number from the simulation data; checks; deliver mp4 + thumbnail + note.
 ## Brief
 - Original video and its run are lost (user, 2026-12-01); remake from this repo's code.
@@ -9,7 +9,11 @@ Request: LinkedIn 4:5 re-cut (1080x1350, 30 fps, 19-22 s, no audio): opener / se
 ## Progress
 - [x] run started at commit 1b748f6 (~22 min)
 - [x] metrics, cut renderer, checker written; framing stills: opener 0.40 Gyr, closer setup
-- [ ] metrics on full run -> stills of all sections -> full render -> checks -> deliverables + note
+- [x] run (24.9 min, dE 0.09 %); metrics: first pass 16.8 kpc @0.265, tails 101 kpc @0.754 (first apocentre), nuclei merge 1.556 Gyr (<1 kpc for good), 9.7 % beyond 30 kpc @2.2, remnant b/a 0.65 c/a 0.43 V/sigma 0.05
+- [x] stills -> auto-framing from snapshots (tails left the frame with hand-set distances); explicit line breaks; stronger closing orbit (end card motion was borderline)
+- [x] render + check_cut: ALL PASS; deliverables in output/deliverables (mp4, thumbnail, note, checks)
 ## Observations
 - 2026-12-01 stills before rendering caught an orphaned headline line ("laptop.") and an undersized opener
+- 2026-12-01 hand-tuned camera distances let tails leave the frame; computing framing from the data (99.5 % of stars in the safe box) fixed it in one pass
+- 2026-12-01 own motion threshold flagged the end card as borderline (median 0.26 vs 0.25) -> stronger orbit (0.40)
 ## Handoff
