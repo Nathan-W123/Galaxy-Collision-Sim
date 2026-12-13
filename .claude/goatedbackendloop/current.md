@@ -12,10 +12,13 @@ Request: LinkedIn 4:5 re-cut (1080x1350, 30 fps, 19-22 s, no audio): opener / se
 - [x] run (24.9 min, dE 0.09 %); metrics: first pass 16.8 kpc @0.265, tails 101 kpc @0.754 (first apocentre), nuclei merge 1.556 Gyr (<1 kpc for good), 9.7 % beyond 30 kpc @2.2, remnant b/a 0.65 c/a 0.43 V/sigma 0.05
 - [x] stills -> auto-framing from snapshots (tails left the frame with hand-set distances); explicit line breaks; stronger closing orbit (end card motion was borderline)
 - [x] render + check_cut: ALL PASS; deliverables in output/deliverables (mp4, thumbnail, note, checks)
+- [x] v2 (D-09): render/annotate.py; tail metric excludes bridge/captured stars -> callout "tails_longest" 111 kpc @1.188 Gyr (v1's 101 kpc @apocentre included bridge stars; corrected in the note)
+- [x] v2 fixes from checks and contact sheets: clamp-aware placement + nucleus clearance, pulse held inside margins, ruler/label frozen at the locked value, measuring line fades after lock, label gap above the clock, faster end-card and setup reveals, ruler direction frozen at lock (the own-star direction flips once the nuclei are < 5 kpc apart)
 ## Observations
 - 2026-12-01 stills before rendering caught an orphaned headline line ("laptop.") and an undersized opener
 - 2026-12-01 hand-tuned camera distances let tails leave the frame; computing framing from the data (99.5 % of stars in the safe box) fixed it in one pass
 - 2026-12-01 own motion threshold flagged the end card as borderline (median 0.26 vs 0.25) -> stronger orbit (0.40)
 - 2026-12-13 container reset lost output/ (snapshots, renders, deliverables) and the venv; user approved re-running the 72k sim (same commit ce04947)
 - 2026-12-13 redesign per D-09 (render/annotate.py, render/configs/linkedin_4x5_annotated.yaml)
+- 2026-12-13 the contact sheet of lock frames caught the tail label flying 190 px in one frame during its hold: per-frame placement followed a metric (tail direction) that flips during the second passage; the automated checks all passed on that version
 ## Handoff

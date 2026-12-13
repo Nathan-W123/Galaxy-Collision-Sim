@@ -165,7 +165,7 @@ def build(frames, cams, metrics, callouts, cfg, W, H):
     CS = int(A.get("clock_px", 46))
     bar_y = H - M - 6
     clock_base = bar_y - 22
-    safe = (M, W - M, M, clock_base - CS - 18)
+    safe = (M, W - M, M, clock_base - CS - 56)      # keep labels clear of the clock line
     ser = metrics["series"]
     idx = {int(s): k for k, s in enumerate(ser["step"])}
     sep = np.array(ser["separation_kpc"])
@@ -206,8 +206,9 @@ def build(frames, cams, metrics, callouts, cfg, W, H):
     ang, dist, bad = place(mid, nuc_px[rng], w, h, safe, prefer=("up",), dists=(150, 200, 260))
     for j, i in enumerate(rng):
         b = ensure_clear(clamp_box(box_at(mid[j], ang, dist, w, h), safe), nuc_px[i], safe)
-        ops[i].append(text_op(T["setup"].format(**vals), LS, b, i, s0 + 4, p_end, "label", align="center"))
-        a = env(i, s0 + 10, p_end)
+        ops[i].append(text_op(T["setup"].format(**vals), LS, b, i, s0 + 2, p_end, "label", align="center",
+                              stagger=2))
+        a = env(i, s0 + 6, p_end)
         for n in nuc_px[i]:
             ln = leader(n, b, gap=46)
             if ln:
@@ -224,14 +225,16 @@ def build(frames, cams, metrics, callouts, cfg, W, H):
         for j, i in enumerate(rng):
             k = idx[frames[i]["step"]]
             a = env(i, fr_start, fr_end)
+            al = a * (1.0 - ease((i - fr_lock + 1) / 8)) if i >= fr_lock else a
             pa, pb = nuc_px[i]
             d = np.linalg.norm(pb - pa)
-            if d > 70:
+            if d > 70 and al > 0.01:
                 u = (pb - pa) / d
                 ops[i].append({"type": "line", "pts": [(pa + u * 30).tolist(), (pb - u * 30).tolist()],
-                               "alpha": 0.6 * a, "width": 2})
-            for p in (pa, pb):
-                ops[i].append({"type": "ring", "c": p.tolist(), "r": 20, "alpha": 0.55 * a, "width": 2})
+                               "alpha": 0.6 * al, "width": 2})
+            if al > 0.01:
+                for p in (pa, pb):
+                    ops[i].append({"type": "ring", "c": p.tolist(), "r": 20, "alpha": 0.55 * al, "width": 2})
             b = ensure_clear(clamp_box(box_at(mid[j], ang, dist, wl, hl), safe), nuc_px[i], safe)
             if i < fr_lock:
                 txt = f"{sep[k]:.1f} kpc apart"
@@ -263,9 +266,14 @@ def build(frames, cams, metrics, callouts, cfg, W, H):
     r_end = t_lock + int(round(float(A.get("tail_hold_s", 1.2)) * fps))
     rng = list(range(r_start, r_end))
     tips = []
+    reach_lock = reach[idx[frames[t_lock]["step"]]]
+    dir_lock = tdir[idx[frames[t_lock]["step"]]]
     for i in rng:
         k = idx[frames[i]["step"]]
-        tip3 = nucg[k] + tdir[k] * reach[k]
+        # after the lock the ruler shows the locked measurement (length and direction at the
+        # lock snapshot), carried with the nucleus: once the nuclei close in the own-star
+        # direction estimate flips to the other side and would swing the ruler.
+        tip3 = nucg[k] + (tdir[k] * reach[k] if i < t_lock else dir_lock * reach_lock)
         px, py, _ = cams[i].project(np.array([nucg[k], tip3]))
         tips.append([[px[0], py[0]], [px[1], py[1]]])
     tips = smooth(np.array(tips), 2.5)
@@ -356,8 +364,10 @@ def build(frames, cams, metrics, callouts, cfg, W, H):
     for i in range(e0, e1 + 1):
         bt = np.array([(W - wt) / 2, M + 30, (W + wt) / 2, M + 30 + ht])
         bs = np.array([(W - ws) / 2, M + 30 + ht + 26, (W + ws) / 2, M + 56 + ht + hs])
-        ops[i].append(text_op(T["end_1"].format(**vals), RS, bt, i, e0 + 2, e1 + 8, "title", align="center"))
-        ops[i].append(text_op(T["end_2"].format(**vals), LS, bs, i, e0 + 10, e1 + 8, "label", align="center"))
+        ops[i].append(text_op(T["end_1"].format(**vals), RS, bt, i, e0 + 1, e1 + 8, "title", align="center",
+                              stagger=2))
+        ops[i].append(text_op(T["end_2"].format(**vals), LS, bs, i, e0 + 5, e1 + 8, "label", align="center",
+                              stagger=2))
 
     # ---- clock + timeline with event ticks -----------------------------------------------
     ticks = [c["event_gyr"] / t_end for c in callouts]
@@ -371,6 +381,9 @@ def build(frames, cams, metrics, callouts, cfg, W, H):
         ops[i].append({"type": "timeline", "x0": M, "x1": W - M, "y": bar_y, "h": 6, "p": t / t_end,
                        "ticks": ticks, "alpha": a})
     for i, f in enumerate(frames):
+        for o in ops[i]:
+            if o["type"] == "text":
+                o["safe"] = list(safe)          # a pulsing label must stay inside the margins
         f["ops"] = ops[i]
         f["nuclei_px"] = nuc_px[i].tolist()
     return live
@@ -468,6 +481,12 @@ def _draw_text(d, op, boxes):
     feats = TNUM if op.get("tnum") else None
     words, W, H = layout_words(op["text"], size, op["align"], tnum=op.get("tnum", False))
     f = font(size)
+    if op.get("safe") is not None:                   # keep the scaled block inside the safe area
+        x0s, x1s, y0s, y1s = op["safe"]
+        bx0 = op["x"] + ox
+        by0 = op["y"] + oy
+        ox += max(x0s - bx0, 0) - max(bx0 + W - x1s, 0)
+        oy += max(y0s - by0, 0) - max(by0 + H - y1s, 0)
     out_a = ease((s1 - fr) / 6)
     drawn = False
     bx = [1e9, 1e9, -1e9, -1e9]

@@ -13,3 +13,10 @@
 - Scope: project
 - Status: validated (MW-M31 production run: 0.53 % over 10 Gyr at dt = 1 Myr)
 - Outcomes: +2026-11-13
+### P-03 · Annotations anchored to a derived metric must freeze it once it locks
+- Observation: the tail ruler and its label followed the per-snapshot tail direction; when the nuclei came within 5 kpc of each other, the own-star split broke down and the direction flipped, so the locked label flew 190 px in one frame. All automated checks still passed.
+- Evidence: 2026-12-13 v2 lock-frame contact sheet (frames 344-358)
+- Adjustment: after a callout locks, draw the locked measurement (value and geometry at the lock snapshot), carried with a stable anchor (the nucleus). Review lock and transition frames on a contact sheet as well as running the checks.
+- Scope: project
+- Status: provisional
+- Outcomes: +2026-12-13

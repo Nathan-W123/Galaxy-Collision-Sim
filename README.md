@@ -216,6 +216,17 @@ The particle split was chosen from this test. Its results are in `output/logs/he
 A 21.5 s vertical cut. It is built from a dedicated 72,000-star run with one snapshot per
 Myr; every on-screen number is measured by `render/cut_metrics.py`.
 
+`render/configs/linkedin_4x5_annotated.yaml` is the current version (v2). Its text is drawn by
+`render/annotate.py`: labels pinned to the action, with live counters. These are a measuring
+line between the nuclei and a tail ruler, and each locks onto its event's number at the event
+frame. `render/configs/linkedin_4x5.yaml` is v1, which used caption bands.
+
+```bash
+. .venv/bin/activate && python -m render.linkedin_cut render/configs/linkedin_4x5_annotated.yaml --workers 4 && python -m render.check_cut output/renders/linkedin_4x5_v2/galaxy_collision_4x5.mp4
+```
+
+Full pipeline (simulation, metrics and the v1 cut):
+
 ```bash
 . .venv/bin/activate && python -m nbody.run scenarios/linkedin_72k.yaml && python -m render.cut_metrics output/runs/linkedin_collision_72k && python -m render.linkedin_cut render/configs/linkedin_4x5.yaml && python -m render.check_cut output/renders/linkedin_4x5/galaxy_collision_4x5.mp4
 ```
