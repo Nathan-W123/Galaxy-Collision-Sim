@@ -91,19 +91,36 @@ def place(anchors, nuclei, w, h, safe, prefer=None, dists=(70, 110, 160, 230), c
     best = None
     for dist in dists:
         for rank, (ang, _) in enumerate(dirs):
-            bad = 0
+            bad = clamped = 0
             for a, nuc in zip(anchors, nuclei):
-                b = box_at(a, ang, dist, w, h)
-                if b[0] < x0 or b[2] > x1 or b[1] < y0 or b[3] > y1:
+                b0 = box_at(a, ang, dist, w, h)
+                b = clamp_box(b0, safe)            # judged where it will actually be drawn
+                clamped += int(np.any(b != b0))
+                if min(box_point_dist(b, n) for n in nuc) < core_clear:
                     bad += 1
-                elif min(box_point_dist(b, n) for n in nuc) < core_clear:
-                    bad += 1
-            score = (bad, dist, rank)
+            score = (bad, clamped, dist, rank)
             if best is None or score < best[0]:
                 best = (score, ang, dist)
         if best[0][0] == 0:
             break
     return best[1], best[2], best[0][0]
+
+
+def ensure_clear(b, nuclei, safe, clear=60):
+    """Per-frame safety net: if a box is still within `clear` px of a nucleus, move it
+    vertically (the shorter way that stays inside the safe area) until it is clear."""
+    near = [n for n in nuclei if box_point_dist(b, n) < clear]
+    if not near:
+        return b
+    h = b[3] - b[1]
+    opts = []
+    up = min(n[1] for n in near) - clear - b[3]           # shift so the box ends above
+    down = max(n[1] for n in near) + clear - b[1]         # shift so the box starts below
+    for dy in (up, down):
+        nb = b + np.array([0, dy, 0, dy])
+        if nb[1] >= safe[2] and nb[3] <= safe[3] and all(box_point_dist(nb, n) >= clear for n in nuclei):
+            opts.append((abs(dy), nb))
+    return min(opts, key=lambda o: o[0])[1] if opts else b
 
 
 def clamp_box(b, safe):
@@ -188,7 +205,7 @@ def build(frames, cams, metrics, callouts, cfg, W, H):
     mid = smooth(nuc_px[rng].mean(axis=1))
     ang, dist, bad = place(mid, nuc_px[rng], w, h, safe, prefer=("up",), dists=(150, 200, 260))
     for j, i in enumerate(rng):
-        b = clamp_box(box_at(mid[j], ang, dist, w, h), safe)
+        b = ensure_clear(clamp_box(box_at(mid[j], ang, dist, w, h), safe), nuc_px[i], safe)
         ops[i].append(text_op(T["setup"].format(**vals), LS, b, i, s0 + 4, p_end, "label", align="center"))
         a = env(i, s0 + 10, p_end)
         for n in nuc_px[i]:
@@ -215,7 +232,7 @@ def build(frames, cams, metrics, callouts, cfg, W, H):
                                "alpha": 0.6 * a, "width": 2})
             for p in (pa, pb):
                 ops[i].append({"type": "ring", "c": p.tolist(), "r": 20, "alpha": 0.55 * a, "width": 2})
-            b = clamp_box(box_at(mid[j], ang, dist, wl, hl), safe)
+            b = ensure_clear(clamp_box(box_at(mid[j], ang, dist, wl, hl), safe), nuc_px[i], safe)
             if i < fr_lock:
                 txt = f"{sep[k]:.1f} kpc apart"
                 live[i]["separation"] = txt
@@ -272,7 +289,7 @@ def build(frames, cams, metrics, callouts, cfg, W, H):
             nrm = np.array([-u[1], u[0]]) * 12
             ops[i].append({"type": "line", "pts": [(q1 - nrm).tolist(), (q1 + nrm).tolist()],
                            "alpha": 0.95 * a * grow, "width": 3})
-        b = clamp_box(box_at(p1, ang, dist, wl, hl), safe)
+        b = ensure_clear(clamp_box(box_at(p1, ang, dist, wl, hl), safe), nuc_px[i], safe)
         if i < t_lock:
             txt = f"tail {reach[k]:.0f} kpc"
             live[i]["tail"] = txt
@@ -326,7 +343,7 @@ def build(frames, cams, metrics, callouts, cfg, W, H):
     for j, i in enumerate(rng):
         ops[i].append(text_op(phr, RS, b1, i, r0 + 4, e0, "title", stagger=3))
         pin = ring_pts(j, pa)
-        b2 = clamp_box(box_at(pin, pa, 26, w2, h2), safe)
+        b2 = ensure_clear(clamp_box(box_at(pin, pa, 26, w2, h2), safe), nuc_px[i], safe)
         ops[i].append(text_op(lab, LS, b2, i, r0 + 22, e0, "label", stagger=3))
         ln = leader(pin, b2, gap=4)
         if ln:
