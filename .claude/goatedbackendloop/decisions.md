@@ -46,3 +46,9 @@
 - Alternatives considered: synthetic Gaussian sky (whole scene "illustration").
 - Source: stated by user
 - Revisit if: download/licence problems.
+### D-09 · LinkedIn cut text: live annotations + minimal kinetic (A + B) (2026-12-13)
+- Decision: no persistent headline band. Opener headline only (visible from frame 0, words settle); afterwards text is pinned to the action with leader lines, words revealed one by one; live data overlays (nucleus-to-nucleus measuring line with per-frame separation that locks on "First pass", tail ruler whose live reach locks on "Tidal tails reach", measuring line again locking on "Nuclei merge"; 30 kpc ring around the remnant for the flung-out fraction); timeline bar with event ticks.
+- Why: user: the top text looked "pasted there after the fact", "non interactive and bulky".
+- Alternatives considered: C telemetry panel.
+- Source: stated by user ("can we do a and b")
+- Revisit if: the scene feels busy at phone size.

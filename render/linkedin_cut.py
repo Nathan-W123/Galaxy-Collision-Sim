@@ -172,13 +172,14 @@ def plan(cfg, metrics, meta):
     vals = {
         "n_stars": metrics["n_stars"],
         "first_pass_kpc": metrics["first_pass"]["separation_kpc"],
-        "tail_reach_kpc": metrics["first_apocentre"]["tail_reach_kpc"],
+        "tail_reach_kpc": metrics["tails_longest"]["tail_reach_kpc"],
         "merge_gyr": metrics["nuclei_merge_gyr"]["1_kpc"],
         "flung_pct": 100.0 * metrics["flung_out"]["fraction"],
         "t_end": t_end,
     }
     events = {"first_pass": metrics["first_pass"]["time_gyr"],
               "first_apocentre": metrics["first_apocentre"]["time_gyr"],
+              "tails_longest": metrics["tails_longest"]["time_gyr"],
               "nuclei_merge": metrics["nuclei_merge_gyr"]["1_kpc"]}
     T = cfg["text"]
     frames = []
@@ -213,7 +214,7 @@ def plan(cfg, metrics, meta):
     for c in T["callouts"]:
         te = events[c["at"]]
         first = next(i for i in proc_idx if frames[i]["step"] * dt / 1e3 >= te - 1e-9)
-        callouts.append({"text": fill(c["text"], vals), "start": first, "event_gyr": te,
+        callouts.append({"key": c["at"], "text": fill(c["text"], vals), "start": first, "event_gyr": te,
                          "frame_time_gyr": frames[first]["step"] * dt / 1e3,
                          "len": int(round(float(c.get("seconds", 1.4)) * fps))})
     for a, b in zip(callouts, callouts[1:]):
@@ -331,32 +332,37 @@ def autoframe(frames, cfg, R, L, dt):
     floor = float(a.get("min_distance_kpc", 120.0))
     win, sig = int(a.get("max_window_frames", 12)), float(a.get("smooth_frames", 8))
     cam = CutCamera(cfg, R.W, R.H, frames[-1]["time_gyr"])
-    box = (L.M, R.W - L.M, L.caption_top + 2 * L.c_size * L.c_lead + 12, L.clock_base - L.k_size - 12)
+    top_default = L.caption_top + 2 * L.c_size * L.c_lead + 12
+    tops = a.get("box_top", {})                 # optional per-group override (annotation layout)
+    box = (L.M, R.W - L.M, top_default, L.clock_base - L.k_size - 12)
+    boxes = {}
     fpx = 0.5 * R.H / np.tan(np.radians(cam.fov) / 2)
     cx, cy = 0.5 * R.W, 0.5 * R.H + cam.shift
     cache = {}
 
-    def need(step, fr, p):
-        key = (step, round(fr.get("orbit", 0), 4) if "orbit" in fr else None, p)
+    def need(step, fr, p, bx):
+        key = (step, round(fr.get("orbit", 0), 4) if "orbit" in fr else None, p, bx)
         if key not in cache:
             pos = read_snapshot(R.run_dir / "snapshots" / f"snap_{step:07d}.npz")["pos"][R.sel].astype(np.float64)
             c = cam.make({**fr, "dist": 1.0}, 1)
-            cache[key] = max(floor, margin * required_distance(pos, c.R, fpx, cx, cy, box, p))
+            cache[key] = max(floor, margin * required_distance(pos, c.R, fpx, cx, cy, bx, p))
         return cache[key]
 
     groups = [["opener"], ["setup", "process"], ["result", "endcard"]]
     for g in groups:
+        bx = (box[0], box[1], float(tops.get(g[0], box[2])), box[3])
+        boxes[g[0]] = bx
         idx = [i for i, f in enumerate(frames) if f["segment"] in g]
         if g[0] == "result":
-            d = need(frames[idx[0]]["step"], frames[idx[0]], pct_end)
+            d = need(frames[idx[0]]["step"], frames[idx[0]], pct_end, bx)
             for i in idx:
                 frames[i]["dist"] = d
             continue
-        raw = np.array([need(frames[i]["step"], frames[i], pct) for i in idx])
+        raw = np.array([need(frames[i]["step"], frames[i], pct, bx) for i in idx])
         sm = gaussian_filter1d(maximum_filter1d(raw, size=2 * win + 1, mode="nearest"), sig, mode="nearest")
         for i, d in zip(idx, sm):
             frames[i]["dist"] = float(max(d, raw[idx.index(i)]))
-    return box
+    return boxes
 
 
 # ----------------------------------------------------------------------------- render
@@ -383,13 +389,18 @@ def _work(f):
     if f["segment"] == "endcard":
         img = img * float(_G["cfg"]["segments"]["endcard"].get("dim", 0.55))
     im = Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB")
-    im, boxes = draw_overlay(im, f["state"], L)
+    if "ops" in f:
+        from render.annotate import draw as draw_ops
+        im, boxes = draw_ops(im, f["ops"])
+    else:
+        im, boxes = draw_overlay(im, f["state"], L)
     out = _abs(_G["cfg"]["out"]) / "frames" / f"{f['frame']:05d}.png"
     im.save(out, compress_level=1)
     c1 = cam.make(f, 1)
     na, nb = _G["nuc"][f["step"]]
     px, py, _ = c1.project(np.array([na, nb]))
-    return {"frame": f["frame"], "boxes": boxes, "nuclei_px": [[float(px[0]), float(py[0])], [float(px[1]), float(py[1])]],
+    nuc = f.get("nuclei_px") or [[float(px[0]), float(py[0])], [float(px[1]), float(py[1])]]
+    return {"frame": f["frame"], "boxes": boxes, "nuclei_px": nuc,
             "time_gyr": float(snap["time_gyr"]), "energy": float(snap["energy"]),
             "camera": cam.params(f)}
 
@@ -419,7 +430,14 @@ def main(argv=None):
         R0 = Renderer(cfg)
         box = autoframe(frames, cfg, R0, Layout(R0.W, R0.H, cfg.get("layout", {})), float(meta["dt_myr"]))
         print(f"auto-framing: distance {min(f['dist'] for f in frames):.0f}-{max(f['dist'] for f in frames):.0f} kpc, "
-              f"safe box {[round(b) for b in box]}", flush=True)
+              f"safe boxes {box}", flush=True)
+    live = None
+    if cfg.get("annotations"):
+        from render.annotate import build as build_annotations
+        cam0 = CutCamera(cfg, int(cfg["width"]), int(cfg["height"]), float(metrics["t_end_gyr"]))
+        cams = [cam0.make(f, 1) for f in frames]
+        metrics["_vals"] = vals
+        live = build_annotations(frames, cams, metrics, callouts, cfg, int(cfg["width"]), int(cfg["height"]))
     out = _abs(cfg["out"])
     (out / "frames").mkdir(parents=True, exist_ok=True)
     todo = frames if a.frames is None else [frames[int(i)] for i in a.frames.split(",")]
@@ -437,7 +455,8 @@ def main(argv=None):
         rows.append({"frame": f["frame"], "segment": f["segment"],
                      "snapshot_file": os.path.relpath(run_dir / "snapshots" / f"snap_{f['step']:07d}.npz", REPO),
                      "step": f["step"], "time_gyr": f"{r['time_gyr']:.9f}", "total_energy": f"{r['energy']:.12e}",
-                     "clock_text": f["state"].get("clock", ""), "sim_git_commit": meta["git_commit"],
+                     "clock_text": next((o["text"] for o in f.get("ops", []) if o["type"] == "clock"),
+                                        f["state"].get("clock", "")), "sim_git_commit": meta["git_commit"],
                      "param_sha256": meta["param_sha256"]})
     with open(out / "frames_manifest.csv", "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
@@ -447,7 +466,9 @@ def main(argv=None):
               "callouts": callouts, "values": vals,
               "frames": [{"frame": r["frame"], "segment": f["segment"], "boxes": r["boxes"],
                           "nuclei_px": r["nuclei_px"], "camera": r["camera"],
-                          "texts": {k: v for k, v in f["state"].items() if isinstance(v, str)}}
+                          "texts": ({f"t{n}": o["text"] for n, o in enumerate(f["ops"]) if o["type"] in ("text", "clock")}
+                                    if "ops" in f else {k: v for k, v in f["state"].items() if isinstance(v, str)}),
+                          "live": (live[f["frame"]] if live else {})}
                          for f, r in zip(frames, res)],
               "safe_box": box,
               "render_config": str(a.config), "render_config_sha256": sha256_file(a.config),

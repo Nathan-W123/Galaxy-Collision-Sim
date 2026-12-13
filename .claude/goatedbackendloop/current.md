@@ -1,5 +1,5 @@
 # Current task
-Status: done
+Status: building
 Request: LinkedIn 4:5 re-cut (1080x1350, 30 fps, 19-22 s, no audio): opener / setup / process / result / end card; every number from the simulation data; checks; deliver mp4 + thumbnail + note.
 ## Brief
 - Original video and its run are lost (user, 2026-12-01); remake from this repo's code.
@@ -16,4 +16,6 @@ Request: LinkedIn 4:5 re-cut (1080x1350, 30 fps, 19-22 s, no audio): opener / se
 - 2026-12-01 stills before rendering caught an orphaned headline line ("laptop.") and an undersized opener
 - 2026-12-01 hand-tuned camera distances let tails leave the frame; computing framing from the data (99.5 % of stars in the safe box) fixed it in one pass
 - 2026-12-01 own motion threshold flagged the end card as borderline (median 0.26 vs 0.25) -> stronger orbit (0.40)
+- 2026-12-13 container reset lost output/ (snapshots, renders, deliverables) and the venv; user approved re-running the 72k sim (same commit ce04947)
+- 2026-12-13 redesign per D-09 (render/annotate.py, render/configs/linkedin_4x5_annotated.yaml)
 ## Handoff

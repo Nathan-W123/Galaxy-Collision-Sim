@@ -175,7 +175,12 @@ def main(argv=None):
                     on_core += 1
     check(out_of_bounds == 0, f"all text inside the 64 px side margins and the frame ({out_of_bounds} boxes outside)")
     check(on_core == 0, f"no text within {core_r:.0f} px of a galaxy nucleus (closest {min_gap:.0f} px)")
-    sizes = {k: v for k, v in json.loads(json.dumps({"headline": 68, "caption": 48, "clock": 48})).items()}
+    import yaml
+    cfgp = REPO / lay["render_config"] if not Path(lay["render_config"]).is_absolute() else Path(lay["render_config"])
+    rc = yaml.safe_load(cfgp.read_text())
+    an = rc.get("annotations")
+    sizes = ({"headline": an["headline_px"], "title": an["result_px"], "label": an["label_px"], "clock": an["clock_px"]}
+             if an else {"headline": 68, "caption": 48, "clock": 48})
     check(min(sizes.values()) >= 34, f"text sizes {sizes} px (minimum 34 px)")
 
     # 6. on-screen numbers vs measured metrics
@@ -183,7 +188,7 @@ def main(argv=None):
     expect = {
         "stars": f"{metrics['n_stars']:,}",
         "first pass": f"{metrics['first_pass']['separation_kpc']:.1f} kpc",
-        "tails": f"{metrics['first_apocentre']['tail_reach_kpc']:.0f} kpc",
+        "tails": f"{metrics.get('tails_longest', metrics['first_apocentre'])['tail_reach_kpc']:.0f} kpc",
         "merge": f"{metrics['nuclei_merge_gyr']['1_kpc']:.2f} billion years",
         "flung": f"{100 * metrics['flung_out']['fraction']:.1f}%",
         "end time": f"{t_end:.1f} billion years later",
@@ -191,6 +196,23 @@ def main(argv=None):
     shown = " | ".join(sorted({s for fr in lay["frames"] for s in fr["texts"].values()}))
     for k, s in expect.items():
         check(s in shown, f"on-screen '{s}' ({k}) matches the measured value")
+    # live counters: every displayed live value equals that frame's measured value
+    ser = metrics["series"]
+    k_of = {int(s): k for k, s in enumerate(ser["step"])}
+    tk = metrics.get("tails_longest", metrics["first_apocentre"])
+    g = int(max(range(2), key=lambda i: tk["tail_reach_kpc_per_galaxy"][i]))
+    reach_g = ser["tail_reach_a" if g == 0 else "tail_reach_b"] if "tail_reach_a" in ser else None
+    n_live, bad_live = 0, 0
+    for fr, r in zip(lay["frames"], rows):
+        k = k_of[int(r["step"])]
+        for key, txt in (fr.get("live") or {}).items():
+            n_live += 1
+            want = (f"{ser['separation_kpc'][k]:.1f} kpc apart" if key == "separation"
+                    else f"tail {reach_g[k]:.0f} kpc" if key == "tail" and reach_g else None)
+            if want is not None and txt != want:
+                bad_live += 1
+    if n_live:
+        check(bad_live == 0, f"live counters equal the measured value on their frame ({n_live} checked, {bad_live} wrong)")
     for c in lay["callouts"]:
         lines.append(f"      callout '{c['text']}': event at {c['event_gyr']:.3f} Gyr, appears at frame "
                      f"{c['start']} ({c['start'] / fps:.2f} s, snapshot t = {c['frame_time_gyr']:.3f} Gyr), "

@@ -8,8 +8,12 @@ Definitions (all distances in kpc, times in Gyr, measured on every saved snapsho
   first pass   first local minimum of the separation (snapshot cadence 1 Myr)
   nuclei merge earliest snapshot after which the separation stays below 1 kpc
                (0.5 and 2 kpc thresholds reported for robustness)
-  tail reach   for each galaxy, the 99th-percentile distance of its star particles
-               (disk + bulge) from its own nucleus; reported at the first apocentre
+  tails        tail reach reported where the tails are longest while the two nuclei are
+               still >= 40 kpc apart (between the first and second passage)
+  tail reach   for each galaxy, the 99th-percentile distance from its own nucleus of
+               its star particles (disk + bulge) that are still closer to their own
+               nucleus than to the other galaxy's (so stars pulled into the bridge or
+               captured by the companion do not count); reported at the first apocentre
                (largest separation between the first and second passage)
   flung out    fraction of all star particles farther than 30 kpc from the remnant
                nucleus (shrinking-sphere centre of all bulge stars) at the last snapshot
@@ -43,14 +47,40 @@ def _measure(path):
     pos = s["pos"].astype(np.float64)
     gal, pt = st["galaxy"], st["ptype"]
     stars = np.isin(pt, [PTYPE_DISK, PTYPE_BULGE])
-    nuc, reach = [], []
+    nuc = []
     for g in (0, 1):
         b = pos[(gal == g) & (pt == PTYPE_BULGE)]
-        c = shrinking_sphere_center(b, n_min=200)
-        nuc.append(c)
-        r = np.linalg.norm(pos[(gal == g) & stars] - c, axis=1)
-        reach.append(float(np.percentile(r, 99)))
-    return (int(s["step"]), float(s["time_gyr"]), nuc[0].tolist(), nuc[1].tolist(), reach)
+        nuc.append(shrinking_sphere_center(b, n_min=200))
+    reach, tipdir = [], []
+    for g in (0, 1):
+        c, other = nuc[g], nuc[1 - g]
+        d = pos[(gal == g) & stars] - c
+        r = np.linalg.norm(d, axis=1)
+        # tail stars: exclude stars pulled over to the companion (bridge / captured stars),
+        # i.e. keep stars still closer to their own nucleus than to the other one
+        own = r <= np.linalg.norm(pos[(gal == g) & stars] - other, axis=1)
+        if np.linalg.norm(other - c) < 5.0:          # nuclei merged: no companion to exclude
+            own[:] = True
+        p99 = float(np.percentile(r[own], 99))
+        reach.append(p99)
+        tipdir.append(tail_direction(d[own & (r > p99)]).tolist())
+    return (int(s["step"]), float(s["time_gyr"]), nuc[0].tolist(), nuc[1].tolist(), reach, tipdir)
+
+
+def tail_direction(d):
+    """Direction of the outermost stars (used only to lay the on-screen ruler along the
+    tail).  If they form one group, its mean direction; if they split (e.g. tail and
+    bridge), the mean direction of the larger group along the principal axis."""
+    u = d / np.linalg.norm(d, axis=1)[:, None]
+    m = u.mean(axis=0)
+    if np.linalg.norm(m) > 0.5:
+        return m / np.linalg.norm(m)
+    w, v = np.linalg.eigh(np.cov(u.T))
+    e = v[:, -1]
+    side = u @ e > 0
+    grp = u[side] if side.sum() >= (~side).sum() else u[~side]
+    m = grp.mean(axis=0)
+    return m / np.linalg.norm(m)
 
 
 def remnant_shape(pos, vel, mass, centre, rmax=10.0):
@@ -101,6 +131,7 @@ def measure(run_dir, workers=4):
     n0 = np.array([r[2] for r in rows])
     n1 = np.array([r[3] for r in rows])
     reach = np.array([r[4] for r in rows])
+    tipdir = np.array([r[5] for r in rows])
     sep = np.linalg.norm(n1 - n0, axis=1)
 
     # first pass: first local minimum of the separation
@@ -111,6 +142,14 @@ def measure(run_dir, workers=4):
     mins = [k for k in after if sep[k] < sep[k - 1] and sep[k] <= sep[k + 1] and sep[k] < 0.7 * sep[i:k].max()]
     second = {"time_gyr": float(t[mins[0]]), "separation_kpc": float(sep[mins[0]])} if mins else None
     k_apo = i + int(np.argmax(sep[i:mins[0]])) if mins else int(np.argmax(sep[i:]))
+    # tails at their longest while the galaxies are still clearly apart (>= 40 kpc) before
+    # they fall back together for the second passage
+    k2 = mins[0] if mins else sep.size - 1
+    cand = [k for k in range(i + 1, k2) if sep[k] >= 40.0]
+    k_long = max(cand, key=lambda k: reach[k].max())
+    longest = {"time_gyr": float(t[k_long]), "step": int(step[k_long]), "separation_kpc": float(sep[k_long]),
+               "tail_reach_kpc_per_galaxy": [float(x) for x in reach[k_long]],
+               "tail_reach_kpc": float(reach[k_long].max()), "min_separation_kpc": 40.0}
     apo = {"time_gyr": float(t[k_apo]), "step": int(step[k_apo]), "separation_kpc": float(sep[k_apo]),
            "tail_reach_kpc_per_galaxy": [float(x) for x in reach[k_apo]],
            "tail_reach_kpc": float(reach[k_apo].max())}
@@ -148,11 +187,13 @@ def measure(run_dir, workers=4):
         "n_dark_matter": int((st["ptype"] == 0).sum()),
         "snapshot_cadence_myr": float(np.median(np.diff(t)) * 1e3),
         "t_end_gyr": float(t[-1]),
-        "first_pass": first, "first_apocentre": apo, "second_pass": second,
+        "first_pass": first, "first_apocentre": apo, "tails_longest": longest, "second_pass": second,
         "nuclei_merge_gyr": merge, "flung_out": flung, "remnant": shape,
         "series": {"step": step.tolist(), "time_gyr": t.tolist(), "separation_kpc": sep.tolist(),
                    "tail_reach_kpc": reach.max(axis=1).tolist(),
-                   "nucleus_a": n0.tolist(), "nucleus_b": n1.tolist()},
+                   "nucleus_a": n0.tolist(), "nucleus_b": n1.tolist(),
+                   "tail_reach_a": reach[:, 0].tolist(), "tail_reach_b": reach[:, 1].tolist(),
+                   "tail_dir_a": tipdir[:, 0].tolist(), "tail_dir_b": tipdir[:, 1].tolist()},
     }
 
 
