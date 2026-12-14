@@ -241,6 +241,15 @@ needs a run made with the current engine:
 . .venv/bin/activate && python -m nbody.run scenarios/linkedin_72k.yaml --name linkedin_collision_72k_counts && python -m render.cut_metrics output/runs/linkedin_collision_72k_counts && python -m render.linkedin_cut render/configs/linkedin_4x5_math.yaml --workers 4 && python -m render.check_cut output/renders/linkedin_4x5_v3/galaxy_collision_4x5.mp4
 ```
 
+**Frame cache.** `render.linkedin_cut` caches each clean galaxy frame (before text) in the
+git-ignored `output/cache/frames/`. The key is a hash of everything that sets the pixels:
+snapshot and particle-table contents, the camera, the style, the frame size and the source of
+`render/render.py` and `render/camera.py`.
+- A text or annotation change re-uses every frame. Only the overlay is redrawn and the video
+  re-encoded.
+- Any change to the pixels gives a new key, so a stale frame is never used.
+- `--no-cache` renders everything afresh; `rm -rf output/cache` clears the cache.
+
 Full pipeline (simulation, metrics and the v1 cut):
 
 ```bash

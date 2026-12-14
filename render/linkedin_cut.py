@@ -14,6 +14,7 @@ nuclei per frame, used by render/check_cut.py).
 """
 import argparse
 import csv
+import hashlib
 import json
 import os
 import subprocess
@@ -28,7 +29,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
-from nbody.io import read_json, read_snapshot  # noqa: E402
+from nbody.io import read_json, read_snapshot, read_snapshot_header  # noqa: E402
 from nbody.params import git_commit  # noqa: E402
 from render.camera import Camera, Curve  # noqa: E402
 from render.render import Renderer, _abs, sha256_file  # noqa: E402
@@ -365,6 +366,32 @@ def autoframe(frames, cfg, R, L, dt):
     return boxes
 
 
+# ----------------------------------------------------------------------------- frame cache
+# Clean galaxy frames (no text) are cached by a key over everything that sets their pixels:
+# snapshot and particle-table contents, camera, style, frame size and the renderer code.
+# A change that only touches the text therefore re-uses every frame; anything that changes
+# the pixels changes the key, so a stale image can never be picked up.
+CACHE_DIR = REPO / "output" / "cache" / "frames"
+PIXEL_CODE = [REPO / "render" / "render.py", REPO / "render" / "camera.py"]
+
+
+def pixel_keys(frames, cfg, R, cam):
+    code = hashlib.sha256(b"".join(p.read_bytes() for p in PIXEL_CODE)).hexdigest()
+    static = sha256_file(R.run_dir / "static.npz")
+    snap_sha = {}
+    for f in frames:
+        if f["step"] not in snap_sha:
+            snap_sha[f["step"]] = sha256_file(R.run_dir / "snapshots" / f"snap_{f['step']:07d}.npz")
+    dim_end = float(cfg["segments"]["endcard"].get("dim", 0.55))
+    for f in frames:
+        key = {"v": 1, "code": code, "static": static, "snap": snap_sha[f["step"]],
+               "cam": {k: repr(float(v)) for k, v in cam.params(f).items()},
+               "fov": repr(float(cam.fov)), "shift": repr(float(cam.shift)), "size": [R.W, R.H],
+               "style": R.style, "dim": dim_end if f["segment"] == "endcard" else 1.0,
+               "frame": f["frame"] if R.style.get("dither", True) else None}
+        f["pixel_key"] = hashlib.sha256(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()
+
+
 # ----------------------------------------------------------------------------- render
 _G = {}
 
@@ -380,15 +407,26 @@ def _init(cfg, metrics_path):
 
 def _work(f):
     R, cam, L = _G["R"], _G["cam"], _G["L"]
-    snap = read_snapshot(R.run_dir / "snapshots" / f"snap_{f['step']:07d}.npz")
+    sp = R.run_dir / "snapshots" / f"snap_{f['step']:07d}.npz"
+    cached = CACHE_DIR / f"{f['pixel_key']}.png" if f.get("pixel_key") else None
+    hit = cached is not None and cached.exists()
+    if hit:
+        snap = read_snapshot_header(sp)
+        im = Image.open(cached).convert("RGB")
+    else:
+        snap = read_snapshot(sp)
+        pos = snap["pos"][R.sel].astype(np.float64)
+        c = cam.make(f, R.ss)
+        dens, pts = R.splat(pos, c)
+        img = R.shade(dens, f["frame"], pts)
+        if f["segment"] == "endcard":
+            img = img * float(_G["cfg"]["segments"]["endcard"].get("dim", 0.55))
+        im = Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB")
+        if cached is not None:
+            tmp = cached.with_name(f"{cached.stem}.{os.getpid()}.tmp.png")
+            im.save(tmp, compress_level=3)
+            tmp.replace(cached)
     assert int(snap["step"]) == f["step"]
-    pos = snap["pos"][R.sel].astype(np.float64)
-    c = cam.make(f, R.ss)
-    dens, pts = R.splat(pos, c)
-    img = R.shade(dens, f["frame"], pts)
-    if f["segment"] == "endcard":
-        img = img * float(_G["cfg"]["segments"]["endcard"].get("dim", 0.55))
-    im = Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB")
     if "ops" in f:
         from render.annotate import draw as draw_ops
         im, boxes = draw_ops(im, f["ops"])
@@ -402,7 +440,7 @@ def _work(f):
     nuc = f.get("nuclei_px") or [[float(px[0]), float(py[0])], [float(px[1]), float(py[1])]]
     return {"frame": f["frame"], "boxes": boxes, "nuclei_px": nuc,
             "time_gyr": float(snap["time_gyr"]), "energy": float(snap["energy"]),
-            "camera": cam.params(f)}
+            "camera": cam.params(f), "cached": hit}
 
 
 def encode(frames_dir, fps, mp4, crf):
@@ -418,6 +456,7 @@ def main(argv=None):
     ap.add_argument("config")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--frames", default=None, help="comma-separated frame indices: stills only")
+    ap.add_argument("--no-cache", action="store_true", help="re-render every galaxy frame (ignore the frame cache)")
     a = ap.parse_args(argv)
     cfg = yaml.safe_load(Path(a.config).read_text())
     run_dir = _abs(cfg["run"])
@@ -445,6 +484,10 @@ def main(argv=None):
         else:
             from render.annotate import build as build_annotations
             live = build_annotations(frames, cams, metrics, callouts, cfg, int(cfg["width"]), int(cfg["height"]))
+    if not a.no_cache:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        R1 = Renderer(cfg)
+        pixel_keys(frames, cfg, R1, CutCamera(cfg, R1.W, R1.H, float(metrics["t_end_gyr"])))
     out = _abs(cfg["out"])
     (out / "frames").mkdir(parents=True, exist_ok=True)
     todo = frames if a.frames is None else [frames[int(i)] for i in a.frames.split(",")]
@@ -455,6 +498,8 @@ def main(argv=None):
           flush=True)
     with ProcessPoolExecutor(a.workers, initializer=_init, initargs=(cfg, str(metrics_path))) as ex:
         res = sorted(ex.map(_work, todo, chunksize=2), key=lambda r: r["frame"])
+    hits = sum(r["cached"] for r in res)
+    print(f"frame cache: {hits} of {len(res)} galaxy frames re-used, {len(res) - hits} rendered", flush=True)
     if a.frames is not None:
         return
     rows = []
