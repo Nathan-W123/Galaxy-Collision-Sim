@@ -137,12 +137,14 @@ def run(param_path, out_root="output/runs", resume=False, n_steps_override=None,
             meta["initial_relative_velocity_kms"] = ics["relative_velocity"]
         E0 = None
         (run_dir / "energy.csv").write_text(
-            "step,time_gyr,energy,kinetic,potential,px,py,pz,Lx,Ly,Lz,wall_s\n")
+            "step,time_gyr,energy,kinetic,potential,px,py,pz,Lx,Ly,Lz,wall_s,interactions\n")
         write_json(str(run_dir / "run_meta.json"), meta)
 
     render_set = set(int(s) for s in render_steps)
     ckpt_set = set(int(s) for s in ckpt_steps)
     writer = AsyncWriter()
+    # runs started before the interactions column existed keep their original format
+    log_counts = (run_dir / "energy.csv").read_text().split("\n", 1)[0].endswith(",interactions")
     elog = open(run_dir / "energy.csv", "a")
     plog = open(run_dir / "progress.log", "a")
     t0 = time.time()
@@ -159,7 +161,8 @@ def run(param_path, out_root="output/runs", resume=False, n_steps_override=None,
         p, L = d["momentum"], d["angmom"]
         elog.write(f"{step},{tgyr:.9f},{d['energy']:.12e},{d['kinetic']:.12e},"
                    f"{d['potential']:.12e},{p[0]:.6e},{p[1]:.6e},{p[2]:.6e},"
-                   f"{L[0]:.6e},{L[1]:.6e},{L[2]:.6e},{now - t0:.3f}\n")
+                   f"{L[0]:.6e},{L[1]:.6e},{L[2]:.6e},{now - t0:.3f}"
+                   + (f",{solver.last_interactions}\n" if log_counts else "\n"))
         if write_snapshots and step in render_set:
             writer.submit(str(snap_dir / snap_name(step)),
                           render_snapshot_arrays(pos, step, step * dt, tgyr, d))

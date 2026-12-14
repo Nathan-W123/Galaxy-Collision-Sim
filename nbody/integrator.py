@@ -17,11 +17,17 @@ class ForceSolver:
         self.theta = float(theta)
         self.leaf_size = int(leaf_size)
         self.quadrupole = bool(quadrupole)
+        self.last_interactions = 0      # force terms summed in the last call (all particles)
 
     def __call__(self, pos, mass):
         if self.method == "direct":
+            n = len(mass)
+            self.last_interactions = n * (n - 1)
             return direct_accel(pos, mass, self.eps, self.G)
-        return Octree(pos, mass, self.theta, self.leaf_size, self.quadrupole).accel(self.eps, self.G)
+        acc, pot, cnt = Octree(pos, mass, self.theta, self.leaf_size, self.quadrupole).accel(
+            self.eps, self.G, return_counts=True)
+        self.last_interactions = int(cnt.sum())
+        return acc, pot
 
 
 def diagnostics(pos, vel, mass, pot):

@@ -7,7 +7,7 @@ Run directory layout (all under the git-ignored ``output/``)::
         static.npz               per-particle data stored once: ptype, galaxy, mass
         snapshots/snap_0001234.npz   render snapshot: float32 positions + scalars
         checkpoints/ckpt_0001234.npz full float64 state (pos, vel) for restarts
-        energy.csv               energy / momentum at every step
+        energy.csv               energy / momentum / wall time / force terms at every step
         progress.log             wall-clock progress
 
 Render snapshots are written only at synchronised full steps (after the closing kick
