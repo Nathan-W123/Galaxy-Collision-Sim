@@ -194,7 +194,7 @@ def build(frames, cams, metrics, callouts, cfg, W, H, run_dir, params):
     _, wu, hu = layout_words(upd, LS)
     bu = np.array([M, M + 4, M + wu, M + 4 + hu])
     for i in range(b2s, b2e):
-        ops[i].append(text_op(upd, LS, bu, i, b2s, b2e, "label", stagger=2))
+        ops[i].append(text_op(upd, LS, bu, i, b2s, b2e, "label", stagger=1))
     beats.append({"what": "update", "text": upd, "start": b2s, "end": b2e})
 
     # ---- B3: terms this step vs all pairs ----------------------------------------------

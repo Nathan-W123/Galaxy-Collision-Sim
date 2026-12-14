@@ -274,6 +274,8 @@ def main(argv=None):
     for fr, r in zip(lay["frames"], rows):
         k = k_of[int(r["step"])]
         for key, txt in (fr.get("live") or {}).items():
+            if key not in ("separation", "tail"):
+                continue                      # solver numbers are checked in check_solver
             n_live += 1
             want = (f"{ser['separation_kpc'][k]:.1f} kpc apart" if key == "separation"
                     else f"tail {reach_g[k]:.0f} kpc" if key == "tail" and reach_g else None)
