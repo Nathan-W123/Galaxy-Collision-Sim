@@ -52,3 +52,15 @@
 - Alternatives considered: C telemetry panel.
 - Source: stated by user ("can we do a and b")
 - Revisit if: the scene feels busy at phone size.
+### D-10 · LinkedIn cut v3: solver math instead of story callouts (2026-12-14)
+- Decision: replace the setup phrase and the event callouts with what the engine computes.
+  This is the softened gravity sum, one star's Barnes-Hut force web (tree walk on each shown
+  snapshot), the KDK update, the force terms this step against all pairs, and a live readout
+  (total force terms, step, energy error) that locks at the end. The engine now logs force
+  terms per step (`energy.csv` column `interactions`). The 72k run was repeated with it and
+  must reproduce the original bit for bit.
+- Why: user, "instead of those texts should we do the math and iterations that's being solved for this simulation".
+- Alternatives considered: recounting terms from float32 snapshots (inexact near opening-angle
+  boundaries); keeping the story callouts alongside the math (too much text).
+- Source: stated by user
+- Revisit if: viewers lose the story (no event labels); the v2 cut stays available.

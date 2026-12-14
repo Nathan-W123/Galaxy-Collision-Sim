@@ -65,6 +65,67 @@ def runs(mask):
     return out
 
 
+def check_solver(lay, rows, run_dirs, metrics, check, lines, shown, t_end):
+    """Solver-math cut: every number on screen recomputed here from the run's own files."""
+    import csv as _csv
+    from nbody.io import read_snapshot
+    from nbody.tree import Octree
+    from nbody.units import G
+    run_dir = run_dirs[0]
+    with open(run_dir / "energy.csv") as fh:
+        log = list(_csv.DictReader(fh))
+    n_steps = len(log) - 1
+    inter = np.array([int(r["interactions"]) for r in log], dtype=np.int64)
+    cum = np.cumsum(inter)
+    E = np.array([float(r["energy"]) for r in log])
+    dE = np.abs(E - E[0]) / abs(E[0])
+    st = np.load(run_dir / "static.npz")
+    N = len(st["mass"])
+    readout = lambda k: " | ".join((f"{int(cum[k]):,} force terms", f"step {k:,} / {n_steps:,}",
+                                    f"energy error {100 * dE[k]:.3f}%"))
+    expect = {
+        "particles": f"{N:,} particles",
+        "all pairs per step": f"(all pairs would need {N * (N - 1):,})",
+        "total force terms": f"{int(cum[-1]):,} force terms",
+        "steps": f"step {n_steps:,} / {n_steps:,}",
+        "final energy error": f"energy error {100 * dE[-1]:.3f}%",
+        "end time": f"{t_end:.1f} billion years later",
+    }
+    for k, s in expect.items():
+        check(s in shown, f"on-screen '{s}' ({k}) matches the run's files")
+    # energy.csv agrees with the snapshots it was logged with
+    bad_e = sum(abs(float(r["total_energy"]) - E[int(r["step"])]) > 1e-6 * abs(E[0]) for r in rows)
+    check(bad_e == 0, f"energy.csv energy == snapshot energy on every shown frame ({bad_e} mismatches)")
+    sim = __import__("yaml").safe_load((run_dir / "params.yaml").read_text())["simulation"]
+    probe = lay.get("probe")
+    n_live = {"readout": 0, "terms_step": 0, "probe_terms": 0}
+    bad = dict(n_live)
+    for fr, r in zip(lay["frames"], rows):
+        k = int(r["step"])
+        for key, txt in (fr.get("live") or {}).items():
+            n_live[key] = n_live.get(key, 0) + 1
+            if key == "readout":
+                want = readout(k)
+            elif key == "terms_step":
+                want = f"This step: {int(inter[k]):,} force terms"
+            elif key == "probe_terms":
+                pos = read_snapshot(REPO / r["snapshot_file"])["pos"].astype(np.float64)
+                cnt = Octree(pos, st["mass"], float(sim["theta"]), int(sim["leaf_size"]), True).accel(
+                    float(sim["softening_kpc"]), G, return_counts=True)[2]
+                want = f"1 star: {int(cnt[probe]):,} force terms\ninstead of {N - 1:,}"
+            else:
+                want = None
+            if want is not None and txt != want:
+                bad[key] = bad.get(key, 0) + 1
+    check(sum(bad.values()) == 0,
+          "live solver numbers equal the run's values on their frame (" +
+          ", ".join(f"{k} {n_live[k]} checked / {bad.get(k, 0)} wrong" for k in n_live) +
+          "; star counts from the production force kernel)")
+    for b in lay.get("beats", []):
+        lines.append(f"      beat '{b['what']}': frames {b['start']}-{b.get('end', b.get('lock'))} "
+                     f"({b['start'] / 30:.2f}-{b.get('end', b.get('lock', 0)) / 30:.2f} s)")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("clip")
@@ -179,21 +240,28 @@ def main(argv=None):
     cfgp = REPO / lay["render_config"] if not Path(lay["render_config"]).is_absolute() else Path(lay["render_config"])
     rc = yaml.safe_load(cfgp.read_text())
     an = rc.get("annotations")
-    sizes = ({"headline": an["headline_px"], "title": an["result_px"], "label": an["label_px"], "clock": an["clock_px"]}
-             if an else {"headline": 68, "caption": 48, "clock": 48})
+    if an and an.get("style") == "math":
+        sizes = {k[:-3]: v for k, v in an.items() if k.endswith("_px")}
+    else:
+        sizes = ({"headline": an["headline_px"], "title": an["result_px"], "label": an["label_px"],
+                  "clock": an["clock_px"]} if an else {"headline": 68, "caption": 48, "clock": 48})
     check(min(sizes.values()) >= 34, f"text sizes {sizes} px (minimum 34 px)")
 
     # 6. on-screen numbers vs measured metrics
     vals = lay["values"]
-    expect = {
+    shown = " | ".join(sorted({s for fr in lay["frames"] for s in fr["texts"].values()}))
+    if "solver" in lay:
+        check_solver(lay, rows, [REPO / d for d in sorted(run_dirs)], metrics, check, lines, shown, t_end)
+        expect = {}
+    else:
+        expect = {
         "stars": f"{metrics['n_stars']:,}",
         "first pass": f"{metrics['first_pass']['separation_kpc']:.1f} kpc",
         "tails": f"{metrics.get('tails_longest', metrics['first_apocentre'])['tail_reach_kpc']:.0f} kpc",
         "merge": f"{metrics['nuclei_merge_gyr']['1_kpc']:.2f} billion years",
         "flung": f"{100 * metrics['flung_out']['fraction']:.1f}%",
         "end time": f"{t_end:.1f} billion years later",
-    }
-    shown = " | ".join(sorted({s for fr in lay["frames"] for s in fr["texts"].values()}))
+        }
     for k, s in expect.items():
         check(s in shown, f"on-screen '{s}' ({k}) matches the measured value")
     # live counters: every displayed live value equals that frame's measured value
@@ -219,8 +287,8 @@ def main(argv=None):
                      f"on screen {c['len'] / fps:.2f} s")
 
     # 7. phone-size contact sheet
-    picks = [0, segs.index("setup") + 30] + [c["start"] + 20 for c in lay["callouts"]] + \
-            [first_result + 60, segs.index("endcard") + 40]
+    picks = lay.get("sheet_frames") or ([0, segs.index("setup") + 30] + [c["start"] + 20 for c in lay["callouts"]] +
+                                        [first_result + 60, segs.index("endcard") + 40])
     tiles = []
     for n in picks:
         fr = Image.fromarray(decode_frame(clip, n, W, H)).resize((390, 488), Image.LANCZOS)

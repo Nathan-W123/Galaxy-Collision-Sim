@@ -228,13 +228,13 @@ def plan(cfg, metrics, meta):
         if f["segment"] in ("opener", "setup", "process"):
             st["headline"] = T["headline"]
         if f["segment"] == "setup":
-            st["caption"] = fill(T["setup"], vals)
+            st["caption"] = fill(T.get("setup", ""), vals)
             st["caption_alpha"] = ease((i - set0 + 1) / fade)
         if f["segment"] == "process":
             # the setup caption fades out over the first frames of the process
             p0 = proc_idx[0]
             if i - p0 < fade:
-                st["caption"] = fill(T["setup"], vals)
+                st["caption"] = fill(T.get("setup", ""), vals)
                 st["caption_alpha"] = 1 - ease((i - p0 + 1) / fade)
             for c in callouts:
                 j = i - c["start"]
@@ -334,7 +334,7 @@ def autoframe(frames, cfg, R, L, dt):
     cam = CutCamera(cfg, R.W, R.H, frames[-1]["time_gyr"])
     top_default = L.caption_top + 2 * L.c_size * L.c_lead + 12
     tops = a.get("box_top", {})                 # optional per-group override (annotation layout)
-    box = (L.M, R.W - L.M, top_default, L.clock_base - L.k_size - 12)
+    box = (L.M, R.W - L.M, top_default, float(a.get("box_bottom", L.clock_base - L.k_size - 12)))
     boxes = {}
     fpx = 0.5 * R.H / np.tan(np.radians(cam.fov) / 2)
     cx, cy = 0.5 * R.W, 0.5 * R.H + cam.shift
@@ -431,13 +431,20 @@ def main(argv=None):
         box = autoframe(frames, cfg, R0, Layout(R0.W, R0.H, cfg.get("layout", {})), float(meta["dt_myr"]))
         print(f"auto-framing: distance {min(f['dist'] for f in frames):.0f}-{max(f['dist'] for f in frames):.0f} kpc, "
               f"safe boxes {box}", flush=True)
-    live = None
+    live, extra = None, {}
     if cfg.get("annotations"):
-        from render.annotate import build as build_annotations
         cam0 = CutCamera(cfg, int(cfg["width"]), int(cfg["height"]), float(metrics["t_end_gyr"]))
         cams = [cam0.make(f, 1) for f in frames]
         metrics["_vals"] = vals
-        live = build_annotations(frames, cams, metrics, callouts, cfg, int(cfg["width"]), int(cfg["height"]))
+        if cfg["annotations"].get("style") == "math":
+            from render.annotate_math import build as build_math
+            params = yaml.safe_load((run_dir / "params.yaml").read_text())
+            live, extra = build_math(frames, cams, metrics, callouts, cfg, int(cfg["width"]), int(cfg["height"]),
+                                     run_dir, params)
+            callouts = []                       # no story callouts in this style
+        else:
+            from render.annotate import build as build_annotations
+            live = build_annotations(frames, cams, metrics, callouts, cfg, int(cfg["width"]), int(cfg["height"]))
     out = _abs(cfg["out"])
     (out / "frames").mkdir(parents=True, exist_ok=True)
     todo = frames if a.frames is None else [frames[int(i)] for i in a.frames.split(",")]
@@ -471,6 +478,7 @@ def main(argv=None):
                           "live": (live[f["frame"]] if live else {})}
                          for f, r in zip(frames, res)],
               "safe_box": box,
+              **extra,
               "render_config": str(a.config), "render_config_sha256": sha256_file(a.config),
               "render_git_commit": git_commit(), "metrics_file": os.path.relpath(metrics_path, REPO)}
     (out / "frames_layout.json").write_text(json.dumps(layout))
