@@ -19,7 +19,7 @@ Request: LinkedIn 4:5 re-cut (1080x1350, 30 fps, 19-22 s, no audio): opener / se
 - [x] frame cache (output/cache/frames, content-keyed): text-only edits re-use all galaxy frames (user request)
 - [x] v3 trimmed per user: no per-star label, no sub-line, no per-step terms, readout = energy error only; context line above the equation; real superscript exponent (34 px)
 - [x] force web removed per user ("white lines look bad and are confusing")
-- [ ] no hard cuts per user: dip to black at 1.5 s, clock eases in/out of the process, camera glides into the result, end card dims over 0.5 s, eased end orbit; check_cut fails any frame change > 3x its neighbours
+- [x] no hard cuts per user: dip to black at 1.5 s, clock eases in/out of the process, camera glides into the result, end card dims over 0.5 s, eased end orbit; check_cut fails any frame change > 3x its neighbours (re-render 6.6 min, 564 frames; largest now 1.8x; all checks pass)
 ## Observations
 - 2026-12-01 stills before rendering caught an orphaned headline line ("laptop.") and an undersized opener
 - 2026-12-01 hand-tuned camera distances let tails leave the frame; computing framing from the data (99.5 % of stars in the safe box) fixed it in one pass
