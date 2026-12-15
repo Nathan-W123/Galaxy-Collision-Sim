@@ -75,19 +75,15 @@ def check_solver(lay, rows, run_dirs, metrics, check, lines, shown, t_end):
     with open(run_dir / "energy.csv") as fh:
         log = list(_csv.DictReader(fh))
     n_steps = len(log) - 1
-    inter = np.array([int(r["interactions"]) for r in log], dtype=np.int64)
-    cum = np.cumsum(inter)
     E = np.array([float(r["energy"]) for r in log])
     dE = np.abs(E - E[0]) / abs(E[0])
     st = np.load(run_dir / "static.npz")
     N = len(st["mass"])
-    readout = lambda k: " | ".join((f"{int(cum[k]):,} force terms", f"step {k:,} / {n_steps:,}",
-                                    f"energy error {100 * dE[k]:.3f}%"))
+    sim = __import__("yaml").safe_load((run_dir / "params.yaml").read_text())["simulation"]
+    dt = float(sim["dt_myr"])
+    readout = lambda k: f"energy error {100 * dE[k]:.3f}%"
     expect = {
-        "particles": f"{N:,} particles",
-        "all pairs per step": f"(all pairs would need {N * (N - 1):,})",
-        "total force terms": f"{int(cum[-1]):,} force terms",
-        "steps": f"step {n_steps:,} / {n_steps:,}",
+        "update interval (dt)": "recalculated every " + ("million years" if dt == 1 else f"{dt:g} million years"),
         "final energy error": f"energy error {100 * dE[-1]:.3f}%",
         "end time": f"{t_end:.1f} billion years later",
     }
@@ -96,31 +92,26 @@ def check_solver(lay, rows, run_dirs, metrics, check, lines, shown, t_end):
     # energy.csv agrees with the snapshots it was logged with
     bad_e = sum(abs(float(r["total_energy"]) - E[int(r["step"])]) > 1e-6 * abs(E[0]) for r in rows)
     check(bad_e == 0, f"energy.csv energy == snapshot energy on every shown frame ({bad_e} mismatches)")
-    sim = __import__("yaml").safe_load((run_dir / "params.yaml").read_text())["simulation"]
     probe = lay.get("probe")
-    n_live = {"readout": 0, "terms_step": 0, "probe_terms": 0}
-    bad = dict(n_live)
+    n_live, bad = {}, {}
     for fr, r in zip(lay["frames"], rows):
         k = int(r["step"])
         for key, txt in (fr.get("live") or {}).items():
             n_live[key] = n_live.get(key, 0) + 1
             if key == "readout":
                 want = readout(k)
-            elif key == "terms_step":
-                want = f"This step: {int(inter[k]):,} force terms"
             elif key == "probe_terms":
                 pos = read_snapshot(REPO / r["snapshot_file"])["pos"].astype(np.float64)
                 cnt = Octree(pos, st["mass"], float(sim["theta"]), int(sim["leaf_size"]), True).accel(
                     float(sim["softening_kpc"]), G, return_counts=True)[2]
                 want = f"1 star: {int(cnt[probe]):,} force terms\ninstead of {N - 1:,}"
             else:
-                want = None
-            if want is not None and txt != want:
+                want = object()                 # unknown live value: never counts as verified
+            if txt != want:
                 bad[key] = bad.get(key, 0) + 1
     check(sum(bad.values()) == 0,
           "live solver numbers equal the run's values on their frame (" +
-          ", ".join(f"{k} {n_live[k]} checked / {bad.get(k, 0)} wrong" for k in n_live) +
-          "; star counts from the production force kernel)")
+          ", ".join(f"{k} {n_live[k]} checked / {bad.get(k, 0)} wrong" for k in n_live) + ")")
     for b in lay.get("beats", []):
         lines.append(f"      beat '{b['what']}': frames {b['start']}-{b.get('end', b.get('lock'))} "
                      f"({b['start'] / 30:.2f}-{b.get('end', b.get('lock', 0)) / 30:.2f} s)")
@@ -245,6 +236,9 @@ def main(argv=None):
     else:
         sizes = ({"headline": an["headline_px"], "title": an["result_px"], "label": an["label_px"],
                   "clock": an["clock_px"]} if an else {"headline": 68, "caption": 48, "clock": 48})
+    from render.annotate import SUP_SCALE
+    if an and an.get("style") == "math":
+        sizes["superscript"] = round(sizes["equation"] * SUP_SCALE)
     check(min(sizes.values()) >= 34, f"text sizes {sizes} px (minimum 34 px)")
 
     # 6. on-screen numbers vs measured metrics

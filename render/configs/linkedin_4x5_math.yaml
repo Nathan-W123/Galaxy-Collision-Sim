@@ -1,8 +1,8 @@
 # LinkedIn re-cut v3 (solver math): 1080x1350 (4:5), 30 fps, no audio, 21.5 s.
 # Instead of story callouts the text shows what the engine computes (render/annotate_math.py):
 # the softened gravity sum, one star's Barnes-Hut force web from the tree walk of each shown
-# snapshot, the kick-drift-kick update, and a live readout (force terms summed so far, step,
-# energy error) read from the run's energy.csv.  Same timing and camera as v2.
+# snapshot, the kick-drift-kick update, and the live energy error read from the run's
+# energy.csv.  Same timing as v2.
 run: output/runs/linkedin_collision_72k_counts
 out: output/renders/linkedin_4x5_v3
 video_name: galaxy_collision_4x5.mp4
@@ -36,7 +36,7 @@ camera:                       # presentation only; keyed by simulation time (Gyr
 
 layout: {margin: 64, headline_px: 68, caption_px: 48, clock_px: 48, top: 64, gap: 26, bar_px: 6, clock_gap: 26}
 
-annotations:            # sizes: headline 66, result/title 58, equation 50, labels 44, clock 48, readout 38 px
+annotations:            # sizes: headline 66, result/title 58, equation 50, labels 44, clock 48, readout/context 38 px
   style: math
   margin: 64
   headline_px: 66
@@ -44,6 +44,7 @@ annotations:            # sizes: headline 66, result/title 58, equation 50, labe
   equation_px: 50
   label_px: 44
   readout_px: 38
+  context_px: 38
   clock_px: 48
   equation_until_s: 5.5  # equation + force web leave at this video time
   web_from_s: 0.5        # force web appears this long after the setup starts
@@ -51,11 +52,8 @@ annotations:            # sizes: headline 66, result/title 58, equation 50, labe
 
 text:
   headline: "I collided two galaxies\non my laptop."
-  equation_sub: "for each of {n_particles:,} particles, at every step"
-  probe: "1 star: {n:,} force terms\ninstead of {n_all:,}"
+  equation_context: "Newton's gravity, recalculated every {every}:"
   update: "Each step (Δt = {dt:g} Myr):\nv ← v + ½aΔt,  x ← x + vΔt,\na ← gravity(x),  v ← v + ½aΔt"
-  terms_step: "This step: {n:,} force terms"
-  pairs: "(all pairs would need {n:,})"
   callouts:              # still measured (they place the run on the timeline); not drawn in this style
     - {text: "First pass: {first_pass_kpc:.1f} kpc apart", at: first_pass, seconds: 1.5}
     - {text: "Tidal tails reach {tail_reach_kpc:.0f} kpc", at: tails_longest, seconds: 1.2}

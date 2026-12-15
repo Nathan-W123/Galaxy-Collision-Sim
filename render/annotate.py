@@ -20,6 +20,7 @@ chosen once per label (a fixed offset from its anchor, valid over the label's wh
 lifetime) so text follows the action without jumping, never covers a galaxy nucleus and
 stays inside the margins.
 """
+import re
 from functools import lru_cache
 
 import numpy as np
@@ -45,24 +46,46 @@ def ease(x):
 _MEASURE = ImageDraw.Draw(Image.new("RGB", (8, 8)))
 
 
+SUP_SCALE, SUP_RISE = 0.68, 0.40         # superscript size and rise (fractions of the font size); 0.68 x 50 px = 34 px
+_SUP = re.compile(r"^(.*)\^\{([^}]*)\}$")
+
+
+def split_sup(word):
+    """'x^{3/2}' -> ('x', '3/2'); a word without markup -> (word, None)."""
+    m = _SUP.match(word)
+    return (m.group(1), m.group(2)) if m else (word, None)
+
+
+def word_width(word, size, feats=None):
+    base, sup = split_sup(word)
+    w = _MEASURE.textlength(base, font=font(size), features=feats)
+    if sup:
+        w += _MEASURE.textlength(sup, font=font(round(size * SUP_SCALE)), features=feats)
+    return w
+
+
 def layout_words(text, size, align="left", tnum=False):
     """Word boxes (relative to the block's top-left) for a phrase with explicit '\\n'.
-    Tabular figures only for counters (they also widen punctuation in Inter)."""
+    Tabular figures only for counters (they also widen punctuation in Inter).  A word may end
+    in '^{...}': that part is set as a superscript (smaller, raised)."""
     feats = TNUM if tnum else None
     f = font(size)
     asc, desc = f.getmetrics()
     lead = 1.18 * size
+    space = _MEASURE.textlength(" ", font=f)
     lines = text.split("\n")
-    widths = [_MEASURE.textlength(l, font=f, features=feats) for l in lines]
+    widths = [sum(word_width(w, size, feats) for w in l.split(" ")) + space * (len(l.split(" ")) - 1)
+              for l in lines]
     W = max(widths)
     words = []
     for k, (line, lw) in enumerate(zip(lines, widths)):
         x0 = (W - lw) / 2 if align == "center" else 0.0
         x = x0
         for w in line.split(" "):
-            ww = _MEASURE.textlength(w, font=f, features=feats)
-            words.append({"w": w, "x": x, "y": k * lead, "base": k * lead + asc})
-            x += ww + _MEASURE.textlength(" ", font=f)
+            base, sup = split_sup(w)
+            words.append({"w": base, "sup": sup, "x": x, "y": k * lead, "base": k * lead + asc,
+                          "bw": _MEASURE.textlength(base, font=f, features=feats)})
+            x += word_width(w, size, feats) + space
     H = (len(lines) - 1) * lead + asc + desc * 0.6
     return words, W, H
 
@@ -516,6 +539,13 @@ def _draw_text(d, op, boxes):
                stroke_width=3, stroke_fill=(0, 0, 0, A))
         b = d.textbbox((x, y), w["w"], font=f, anchor="ls", features=feats)
         bx = [min(bx[0], b[0]), min(bx[1], b[1]), max(bx[2], b[2]), max(bx[3], b[3])]
+        if w.get("sup"):
+            fs = font(round(size * SUP_SCALE))
+            xs, ys = x + w["bw"], y - SUP_RISE * size
+            d.text((xs, ys), w["sup"], font=fs, fill=WHITE + (A,), anchor="ls", features=feats,
+                   stroke_width=2, stroke_fill=(0, 0, 0, A))
+            b = d.textbbox((xs, ys), w["sup"], font=fs, anchor="ls", features=feats)
+            bx = [min(bx[0], b[0]), min(bx[1], b[1]), max(bx[2], b[2]), max(bx[3], b[3])]
         drawn = True
     if drawn:
         boxes.append([op["kind"], *bx])

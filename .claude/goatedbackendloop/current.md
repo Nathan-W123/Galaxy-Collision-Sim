@@ -17,6 +17,7 @@ Request: LinkedIn 4:5 re-cut (1080x1350, 30 fps, 19-22 s, no audio): opener / se
 - [x] v3 (D-10): engine logs force terms per step; re-run linkedin_collision_72k_counts (28.0 min) is bit-identical to the original (2,201 snapshots, 6 checkpoints, energy log); 320,200,691,919 force terms in 2,201 evaluations (~1,190 per particle per step, ~102x fewer than all pairs)
 - [x] render/annotate_math.py + config linkedin_4x5_math.yaml; check_cut recomputes every solver number from the run files
 - [x] frame cache (output/cache/frames, content-keyed): text-only edits re-use all galaxy frames (user request)
+- [x] v3 trimmed per user: no per-star label, no sub-line, no per-step terms, readout = energy error only; context line above the equation; real superscript exponent (34 px)
 ## Observations
 - 2026-12-01 stills before rendering caught an orphaned headline line ("laptop.") and an undersized opener
 - 2026-12-01 hand-tuned camera distances let tails leave the frame; computing framing from the data (99.5 % of stars in the safe box) fixed it in one pass

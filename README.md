@@ -227,15 +227,15 @@ frame. `render/configs/linkedin_4x5.yaml` is v1, which used caption bands.
 
 `render/configs/linkedin_4x5_math.yaml` (v3) shows the solver instead of story callouts
 (`render/annotate_math.py`):
-- the softened gravity sum the engine evaluates for every particle;
+- the softened gravity sum the engine evaluates for every particle, under a line saying how
+  often it is recalculated;
 - one star's Barnes-Hut force web: a line to every term of its sum, taken from the tree walk
   on each shown snapshot;
 - the kick-drift-kick update;
-- a live readout of the force terms summed so far, the step and the energy error, read from
-  the run's `energy.csv`.
+- the live energy error from the run's `energy.csv`.
 
-The engine logs the force terms per step in the `interactions` column of `energy.csv`, so v3
-needs a run made with the current engine:
+The engine also logs the force terms per step (`energy.csv`, column `interactions`). The v3
+run was made with this logging; it reproduces the original 72k run bit for bit.
 
 ```bash
 . .venv/bin/activate && python -m nbody.run scenarios/linkedin_72k.yaml --name linkedin_collision_72k_counts && python -m render.cut_metrics output/runs/linkedin_collision_72k_counts && python -m render.linkedin_cut render/configs/linkedin_4x5_math.yaml --workers 4 && python -m render.check_cut output/renders/linkedin_4x5_v3/galaxy_collision_4x5.mp4

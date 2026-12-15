@@ -2,18 +2,16 @@
 that produced the frames instead of story callouts.
 
   * opener   the headline (as in render/annotate.py)
-  * setup    the equation the engine sums for every particle (softened Newtonian gravity)
-             and the force web of one star: a line from the star to every term of its
-             Barnes-Hut sum, as recorded by the tree walk on that frame's snapshot, with a
-             live count of its terms
-  * process  the kick-drift-kick update the integrator repeats every step, then the number
-             of force terms the tree summed in the frame's step against the all-pairs count
-  * always   a readout (total force terms so far, step, energy error) read from the run's
-             energy.csv for the frame's own step; it locks when the run ends
+  * setup    what the engine sums for every particle (softened Newtonian gravity), with a
+             context line saying how often, and the force web of one star: a line from the
+             star to every term of its Barnes-Hut sum, as recorded by the tree walk on that
+             frame's snapshot (brighter = stronger pull)
+  * process  the kick-drift-kick update the integrator repeats every step
+  * always   the energy error |E(t) - E(0)| / |E(0)| of the frame's own step, read from the
+             run's energy.csv, next to the clock; it locks when the run ends
   * result   result phrase; end card as before
 
-Every number comes from the run itself: energy.csv (logged by nbody/run.py at every step:
-energy and the force terms summed by the tree) or the tree walk of the shown snapshot.
+Every number comes from the run itself (energy.csv, logged by nbody/run.py at every step).
 """
 import csv
 from pathlib import Path
@@ -24,30 +22,26 @@ from scipy.ndimage import gaussian_filter1d
 from nbody.io import read_snapshot
 from nbody.tree import Octree
 from nbody.units import G as G_UNITS
-from render.annotate import (box_at, clamp_box, ease, ensure_clear, env, font, layout_words, leader,
-                             place, text_op)
+from render.annotate import ease, env, font, layout_words, text_op
 
-EQUATION = "aᵢ = G Σⱼ mⱼ (rⱼ − rᵢ) / (|rⱼ − rᵢ|² + ε²)³⁄²"
+EQUATION = "aᵢ = G Σⱼ mⱼ (rⱼ − rᵢ) / (|rⱼ − rᵢ|² + ε²)^{3/2}"
 
 
 def read_energy_log(run_dir):
     with open(Path(run_dir) / "energy.csv") as fh:
         rows = list(csv.DictReader(fh))
-    if "interactions" not in rows[0]:
-        raise SystemExit(f"{run_dir}/energy.csv has no interactions column: re-run the simulation "
-                         "with the current engine (nbody/run.py logs force terms per step)")
     step = np.array([int(r["step"]) for r in rows])
     assert np.all(step == np.arange(len(step))), "energy.csv must list every step once"
     E = np.array([float(r["energy"]) for r in rows])
-    inter = np.array([int(r["interactions"]) for r in rows], dtype=np.int64)
-    return {"E": E, "dE": np.abs(E - E[0]) / abs(E[0]), "inter": inter, "cum": np.cumsum(inter),
-            "n_steps": int(step[-1])}
+    out = {"E": E, "dE": np.abs(E - E[0]) / abs(E[0]), "n_steps": int(step[-1])}
+    if "interactions" in rows[0]:            # force terms per step (runs made since commit 1137a5f)
+        out["inter"] = np.array([int(r["interactions"]) for r in rows], dtype=np.int64)
+        out["cum"] = np.cumsum(out["inter"])
+    return out
 
 
 def fmt_readout(log, k):
-    return (f"{int(log['cum'][k]):,} force terms",
-            f"step {k:,} / {log['n_steps']:,}",
-            f"energy error {100 * log['dE'][k]:.3f}%")
+    return (f"energy error {100 * log['dE'][k]:.3f}%",)
 
 
 def choose_probe(pos, mass, galaxy, ptype, r_lo=8.0, r_hi=12.0):
@@ -106,7 +100,7 @@ def build(frames, cams, metrics, callouts, cfg, W, H, run_dir, params):
     bar_y = H - M - 6
     clock_base = bar_y - 22
     row = [clock_base - 2 * (OS + 8), clock_base - (OS + 8), clock_base]   # readout baselines
-    safe = (M, W - M, M, row[0] - OS - 24)
+    safe = (M, W - M, M, clock_base - CS - 56)
     seg = [f["segment"] for f in frames]
     first = lambda s: seg.index(s)
     last = lambda s: len(seg) - 1 - seg[::-1].index(s)
@@ -133,14 +127,16 @@ def build(frames, cams, metrics, callouts, cfg, W, H, run_dir, params):
     s0 = first("setup")
     q_end = int(round(float(A.get("equation_until_s", 5.5)) * fps))
     _, wq, hq = layout_words(EQUATION, QS, "center")
-    sub = T["equation_sub"].format(n_particles=n_part, n_steps=log["n_steps"])
-    _, ws_, hs_ = layout_words(sub, OS + 2, "center")
-    bq = np.array([(W - wq) / 2, M + 4, (W + wq) / 2, M + 4 + hq])
-    bs = np.array([(W - ws_) / 2, bq[3] + 14, (W + ws_) / 2, bq[3] + 14 + hs_])
+    dt = float(sim["dt_myr"])
+    ctx = T["equation_context"].format(every="million years" if dt == 1 else f"{dt:g} million years")
+    XS = int(A.get("context_px", 38))
+    _, wc, hc = layout_words(ctx, XS, "center")
+    bc = np.array([(W - wc) / 2, M + 4, (W + wc) / 2, M + 4 + hc])
+    bq = np.array([(W - wq) / 2, bc[3] + 16, (W + wq) / 2, bc[3] + 16 + hq])
     for i in range(s0, q_end):
-        ops[i].append(text_op(EQUATION, QS, bq, i, s0 + 2, q_end, "equation", align="center", stagger=2))
-        ops[i].append(text_op(sub, OS + 2, bs, i, s0 + 22, q_end, "label", align="center", stagger=2))
-    beats.append({"what": "equation", "text": EQUATION + " | " + sub, "start": s0 + 2, "end": q_end})
+        ops[i].append(text_op(ctx, XS, bc, i, s0 + 2, q_end, "label", align="center", stagger=2))
+        ops[i].append(text_op(EQUATION, QS, bq, i, s0 + 12, q_end, "equation", align="center", stagger=2))
+    beats.append({"what": "equation", "text": ctx + " | " + EQUATION, "start": s0 + 2, "end": q_end})
 
     w0 = s0 + int(round(float(A.get("web_from_s", 0.5)) * fps))
     w1 = q_end
@@ -161,13 +157,8 @@ def build(frames, cams, metrics, callouts, cfg, W, H, run_dir, params):
         nterms.append(len(tm))
     lo, hi = np.percentile(web[0][1], 40), np.percentile(web[0][1], 99.7)   # fixed brightness scale
     ppx = np.array(ppx)
-    lab_lines = T["probe"].format(n=nterms[0], n_all=n_part - 1)
-    _, wl, hl = layout_words(lab_lines, LS)
     nuc_px = np.array(frames_nuclei(frames, cams, metrics))
     rng = list(range(w0, w1))
-    sm = gaussian_filter1d(ppx, 2.0, axis=0, mode="nearest")
-    ang, dist, _ = place(sm, nuc_px[rng], wl, hl, safe, prefer=("down-right", "down-left", "right", "left"),
-                         dists=(60, 100, 150))
     for j, i in enumerate(rng):
         a = env(i, w0, w1, 8)
         seg2, lf = web[j]
@@ -177,13 +168,6 @@ def build(frames, cams, metrics, callouts, cfg, W, H, run_dir, params):
                        "alpha": (a * (0.12 + 0.83 * al[keep])).tolist()})
         ops[i].append({"type": "dot", "c": ppx[j].tolist(), "r": 6, "alpha": a})
         ops[i].append({"type": "ring", "c": ppx[j].tolist(), "r": 16, "alpha": 0.7 * a, "width": 2})
-        txt = T["probe"].format(n=nterms[j], n_all=n_part - 1)
-        live[i]["probe_terms"] = txt
-        b = ensure_clear(clamp_box(box_at(sm[j], ang, dist, wl, hl), safe), nuc_px[i], safe)
-        ops[i].append(text_op(txt, LS, b, i, w0 + 6, w1, "label", mode="static", tnum=True))
-        ln = leader(ppx[j], b, gap=22)
-        if ln:
-            ops[i].append({"type": "line", "pts": ln, "alpha": 0.5 * env(i, w0 + 6, w1), "width": 2})
     beats.append({"what": "force web", "probe": probe, "start": w0, "end": w1,
                   "terms": [int(nterms[0]), int(min(nterms)), int(max(nterms))]})
 
@@ -197,31 +181,14 @@ def build(frames, cams, metrics, callouts, cfg, W, H, run_dir, params):
         ops[i].append(text_op(upd, LS, bu, i, b2s, b2e, "label", stagger=1))
     beats.append({"what": "update", "text": upd, "start": b2s, "end": b2e})
 
-    # ---- B3: terms this step vs all pairs ----------------------------------------------
-    b3s = b2e + 6
-    b3e = first("result") - 4
-    pairs = n_part * (n_part - 1)
-    for i in range(b3s, b3e):
-        k = frames[i]["step"]
-        txt = T["terms_step"].format(n=int(log["inter"][k]))
-        live[i]["terms_step"] = txt
-        _, wt_, ht_ = layout_words(txt, LS, tnum=True)
-        ops[i].append(text_op(txt, LS, (M, M + 4, M + wt_, M + 4 + ht_), i, b3s, b3e, "label", mode="static",
-                              tnum=True))
-        tp_ = T["pairs"].format(n=pairs)
-        _, wp_, hp_ = layout_words(tp_, LS)
-        y2 = M + 4 + ht_ + 10
-        ops[i].append(text_op(tp_, LS, (M, y2, M + wp_, y2 + hp_), i, b3s + 8, b3e, "label", stagger=2))
-    beats.append({"what": "terms per step", "start": b3s, "end": b3e, "pairs": pairs})
-
     # ---- readout (bottom right), locks when the run ends -------------------------------
     r0, e0, e1 = first("result"), first("endcard"), last("endcard")
     p0 = first("process")
     for i in range(p0, e1 + 1):
         k = frames[i]["step"]
-        lines = fmt_readout(log, k)
+        lines = fmt_readout(log, k)              # energy error (on the clock's row)
         live[i]["readout"] = " | ".join(lines)
-        for txt, base in zip(lines, row):
+        for txt, base in zip(lines, row[2:]):
             _, wt_, ht_ = layout_words(txt, OS, tnum=True)
             asc = font(OS).getmetrics()[0]
             box = (W - M - wt_, base - asc, W - M, base - asc + ht_)
@@ -262,11 +229,11 @@ def build(frames, cams, metrics, callouts, cfg, W, H, run_dir, params):
                 o["safe"] = [M, W - M, M, H - M]
         f["ops"] = ops[i]
         f["nuclei_px"] = nuc_px[i].tolist()
-    sheet = [0, w0 + 30, p0 + 30, b2s + 40, b3s + 40, r0 + 60, e0 + 40]
+    sheet = [0, w0 + 30, p0 + 30, b2s + 40, b2e + 60, r0 + 60, e0 + 40]
     return live, {"beats": beats, "probe": probe, "sheet_frames": sheet,
                   "solver": {"energy_log": str(Path(run_dir) / "energy.csv"), "n_particles": n_part,
-                             "n_steps": log["n_steps"], "pairs_per_step": pairs,
-                             "total_terms": int(log["cum"][-1]), "final_energy_error": float(log["dE"][-1]),
+                             "n_steps": log["n_steps"],
+                             "final_energy_error": float(log["dE"][-1]),
                              "theta": theta, "leaf_size": leaf, "softening_kpc": eps}}
 
 
