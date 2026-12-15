@@ -229,10 +229,17 @@ frame. `render/configs/linkedin_4x5.yaml` is v1, which used caption bands.
 (`render/annotate_math.py`):
 - the softened gravity sum the engine evaluates for every particle, under a line saying how
   often it is recalculated;
-- one star's Barnes-Hut force web: a line to every term of its sum, taken from the tree walk
-  on each shown snapshot;
 - the kick-drift-kick update;
 - the live energy error from the run's `energy.csv`.
+
+The v3 cut has no hard cuts. Every transition eases over several frames, and every frame is
+still one saved snapshot:
+- The opener (a moment at 0.40 Gyr) dips through black into t = 0.
+- The simulated clock speeds up out of the setup and slows down into 2.2 Gyr.
+- The camera glides into the result framing.
+- The end card dims over half a second.
+
+`render.check_cut` fails any frame change bigger than 3× the changes around it (`--cut-ratio`).
 
 The engine also logs the force terms per step (`energy.csv`, column `interactions`). The v3
 run was made with this logging; it reproduces the original 72k run bit for bit.

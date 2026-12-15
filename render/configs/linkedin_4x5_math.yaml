@@ -1,8 +1,7 @@
 # LinkedIn re-cut v3 (solver math): 1080x1350 (4:5), 30 fps, no audio, 21.5 s.
 # Instead of story callouts the text shows what the engine computes (render/annotate_math.py):
-# the softened gravity sum, one star's Barnes-Hut force web from the tree walk of each shown
-# snapshot, the kick-drift-kick update, and the live energy error read from the run's
-# energy.csv.  Same timing as v2.
+# the softened gravity sum (with how often it is recalculated), the kick-drift-kick update, and
+# the live energy error read from the run's energy.csv.  Same timing as v2.
 run: output/runs/linkedin_collision_72k_counts
 out: output/renders/linkedin_4x5_v3
 video_name: galaxy_collision_4x5.mp4
@@ -13,13 +12,17 @@ crf: 16
 fade_frames: 6
 
 segments:
-  opener:  {frames: 45, start_gyr: 0.40, every_myr: 2, push_in: 0.035, distance_scale: 0.75}   # 1.5 s
-  setup:   {frames: 60, every_myr: 1}                                     # 2.0 s, t = 0.000 -> 0.059
+  # transitions: no hard cuts.  The opener (a later moment) dips through black into t = 0, the
+  # simulated clock speeds up out of the setup and slows into 2.2 Gyr, the camera glides into the
+  # result framing, and the end card dims over half a second.  Every frame is still one snapshot.
+  opener:  {frames: 45, start_gyr: 0.40, every_myr: 2, push_in: 0.035, distance_scale: 0.75,
+            fade_out_frames: 8}                                           # 1.5 s
+  setup:   {frames: 60, every_myr: 1, fade_in_frames: 8}                  # 2.0 s, t = 0.000 -> 0.059
   process: {frames: 375,                                                  # 12.5 s, -> 2.2 Gyr
-            speed: [[0.0, 5], [0.18, 5], [0.22, 2.5], [0.48, 2.5], [0.6, 7], [1.15, 7],
-                    [1.25, 4], [1.6, 4], [1.75, 9], [2.2, 9]]}
+            speed: [[0.06, 1.5], [0.14, 5], [0.18, 5], [0.22, 2.5], [0.48, 2.5], [0.6, 7], [1.15, 7],
+                    [1.25, 4], [1.6, 4], [1.75, 9], [2.0, 9], [2.2, 2]]}
   result:  {frames: 105}                                                  # 3.5 s, final snapshot
-  endcard: {frames: 60, dim: 0.55}                                        # 2.0 s, final snapshot
+  endcard: {frames: 60, dim: 0.55, dim_frames: 15}                        # 2.0 s, final snapshot
 
 camera:                       # presentation only; keyed by simulation time (Gyr)
   fov_deg: 38
@@ -27,11 +30,13 @@ camera:                       # presentation only; keyed by simulation time (Gyr
   distance_kpc: auto          # computed from the snapshots: 99.5 % of stars between the text bands
   auto: {percentile: 99.5, percentile_result: 97.5, margin: 1.04, min_distance_kpc: 120,
          max_window_frames: 12, smooth_frames: 8,
-         box_top: {opener: 250, setup: 230, result: 280}, box_bottom: 1118}   # clear of the readout
+         box_top: {opener: 250, setup: 230, result: 280}, box_bottom: 1118,   # clear of the readout
+         result_blend_frames: [15, 36]}   # glide into the result framing: 0.5 s before, 1.2 s after
   elevation_deg: [[0.0, 52], [0.4, 42], [1.5, 34], [2.2, 32]]
   azimuth_deg: -55
   azimuth_keys: [[0.0, 0.0], [2.2, 30.0]]
   end_orbit_deg: 36           # orbit over the result + end card (keeps visible motion)
+  end_orbit_ease: 0.2         # the orbit starts from rest and reaches full speed over its first 20 %
   end_zoom: 0.10
 
 layout: {margin: 64, headline_px: 68, caption_px: 48, clock_px: 48, top: 64, gap: 26, bar_px: 6, clock_gap: 26}
@@ -46,8 +51,7 @@ annotations:            # sizes: headline 66, result/title 58, equation 50, labe
   readout_px: 38
   context_px: 38
   clock_px: 48
-  equation_until_s: 5.5  # equation + force web leave at this video time
-  web_from_s: 0.5        # force web appears this long after the setup starts
+  equation_until_s: 5.5  # the equation leaves at this video time
   update_s: 4.6          # how long the update rule stays
 
 text:

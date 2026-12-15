@@ -2,10 +2,8 @@
 that produced the frames instead of story callouts.
 
   * opener   the headline (as in render/annotate.py)
-  * setup    what the engine sums for every particle (softened Newtonian gravity), with a
-             context line saying how often, and the force web of one star: a line from the
-             star to every term of its Barnes-Hut sum, as recorded by the tree walk on that
-             frame's snapshot (brighter = stronger pull)
+  * setup    what the engine sums for every particle (softened Newtonian gravity), under a
+             context line saying how often it is recalculated
   * process  the kick-drift-kick update the integrator repeats every step
   * always   the energy error |E(t) - E(0)| / |E(0)| of the frame's own step, read from the
              run's energy.csv, next to the clock; it locks when the run ends
@@ -17,11 +15,7 @@ import csv
 from pathlib import Path
 
 import numpy as np
-from scipy.ndimage import gaussian_filter1d
 
-from nbody.io import read_snapshot
-from nbody.tree import Octree
-from nbody.units import G as G_UNITS
 from render.annotate import ease, env, font, layout_words, text_op
 
 EQUATION = "aᵢ = G Σⱼ mⱼ (rⱼ − rᵢ) / (|rⱼ − rᵢ|² + ε²)^{3/2}"
@@ -42,49 +36,6 @@ def read_energy_log(run_dir):
 
 def fmt_readout(log, k):
     return (f"energy error {100 * log['dE'][k]:.3f}%",)
-
-
-def choose_probe(pos, mass, galaxy, ptype, r_lo=8.0, r_hi=12.0):
-    """A disk star of galaxy 0, 8-12 kpc from its centre, on the side facing galaxy 1."""
-    ca = np.average(pos[galaxy == 0], 0, mass[galaxy == 0])
-    cb = np.average(pos[galaxy == 1], 0, mass[galaxy == 1])
-    u = (cb - ca) / np.linalg.norm(cb - ca)
-    cand = np.nonzero((galaxy == 0) & (ptype == 0))[0]
-    rel = pos[cand] - ca
-    r = np.linalg.norm(rel, axis=1)
-    ok = (r > r_lo) & (r < r_hi)
-    cosang = (rel[ok] @ u) / r[ok]
-    return int(cand[ok][np.argmax(cosang)])
-
-
-def probe_terms(pos, mass, probe, theta, leaf, eps, G):
-    """Every term of the probe's force sum: (positions, masses) of accepted cells (their
-    centre of mass) and of the single particles in opened leaves."""
-    t = Octree(pos, mass, theta, leaf, True)
-    status, _, _ = t.walk_record(probe, eps, G)
-    nt = t.node_table()
-    acc_nodes = np.nonzero(status == 1)[0]
-    leaves = np.nonzero(status == 2)[0]
-    parts = np.concatenate([t.order[nt["start"][l]:nt["end"][l]] for l in leaves]) if len(leaves) else \
-        np.zeros(0, np.int64)
-    parts = parts[parts != probe]
-    tp = np.concatenate([nt["com"][acc_nodes], pos[parts]])
-    tm = np.concatenate([nt["mass"][acc_nodes], mass[parts]])
-    return tp, tm
-
-
-def project_segments(cam, p3, q3, near):
-    """Project 3D segments p3 -> q3[k], clipping each at camera depth `near`."""
-    _, _, zp = cam.project(p3[None])
-    _, _, zq = cam.project(q3)
-    zp = float(zp[0])
-    q = q3.copy()
-    behind = zq < near
-    if np.any(behind):
-        t = (zp - near) / (zp - zq[behind])
-        q[behind] = p3 + t[:, None] * (q3[behind] - p3)
-    qx, qy, _ = cam.project(q)
-    return np.stack([qx, qy], 1)
 
 
 def build(frames, cams, metrics, callouts, cfg, W, H, run_dir, params):
@@ -110,7 +61,6 @@ def build(frames, cams, metrics, callouts, cfg, W, H, run_dir, params):
     n_part = int(metrics["n_particles"])
     sim = params["simulation"]
     theta, leaf, eps = float(sim["theta"]), int(sim["leaf_size"]), float(sim["softening_kpc"])
-    G = G_UNITS
 
     ops = [[] for _ in frames]
     live = [{} for _ in frames]
@@ -123,7 +73,7 @@ def build(frames, cams, metrics, callouts, cfg, W, H, run_dir, params):
         ops[i].append(text_op(T["headline"], HS, (M, M, M + wh, M + hh), i, o0 - 1, o1 + 1, "headline",
                               mode="settle"))
 
-    # ---- B1: the equation + one star's force web ------------------------------------------
+    # ---- B1: the equation, under a line saying how often it is recalculated -------------
     s0 = first("setup")
     q_end = int(round(float(A.get("equation_until_s", 5.5)) * fps))
     _, wq, hq = layout_words(EQUATION, QS, "center")
@@ -138,38 +88,7 @@ def build(frames, cams, metrics, callouts, cfg, W, H, run_dir, params):
         ops[i].append(text_op(EQUATION, QS, bq, i, s0 + 12, q_end, "equation", align="center", stagger=2))
     beats.append({"what": "equation", "text": ctx + " | " + EQUATION, "start": s0 + 2, "end": q_end})
 
-    w0 = s0 + int(round(float(A.get("web_from_s", 0.5)) * fps))
-    w1 = q_end
-    st = np.load(Path(run_dir) / "static.npz")
-    mass, galaxy, ptype = st["mass"], st["galaxy"], st["ptype"]
-    pos0 = read_snapshot(Path(run_dir) / "snapshots" / f"snap_{frames[w0]['step']:07d}.npz")["pos"].astype(np.float64)
-    probe = choose_probe(pos0, mass, galaxy, ptype)
-    web, ppx, nterms = [], [], []
-    for i in range(w0, w1):
-        pos = read_snapshot(Path(run_dir) / "snapshots" / f"snap_{frames[i]['step']:07d}.npz")["pos"].astype(np.float64)
-        tp, tm = probe_terms(pos, mass, probe, theta, leaf, eps, G)
-        f = tm / (np.sum((tp - pos[probe]) ** 2, axis=1) + eps * eps)   # size of each term's pull
-        near = 0.05 * float(frames[i].get("dist", 150.0))
-        seg2 = project_segments(cams[i], pos[probe], tp, near)
-        px, py, _ = cams[i].project(pos[probe][None])
-        web.append((seg2, np.log10(f)))
-        ppx.append([px[0], py[0]])
-        nterms.append(len(tm))
-    lo, hi = np.percentile(web[0][1], 40), np.percentile(web[0][1], 99.7)   # fixed brightness scale
-    ppx = np.array(ppx)
     nuc_px = np.array(frames_nuclei(frames, cams, metrics))
-    rng = list(range(w0, w1))
-    for j, i in enumerate(rng):
-        a = env(i, w0, w1, 8)
-        seg2, lf = web[j]
-        al = np.clip((lf - lo) / (hi - lo), 0, 1) ** 1.3
-        keep = al > 0.02
-        ops[i].append({"type": "web", "p0": ppx[j].tolist(), "pts": seg2[keep].tolist(),
-                       "alpha": (a * (0.12 + 0.83 * al[keep])).tolist()})
-        ops[i].append({"type": "dot", "c": ppx[j].tolist(), "r": 6, "alpha": a})
-        ops[i].append({"type": "ring", "c": ppx[j].tolist(), "r": 16, "alpha": 0.7 * a, "width": 2})
-    beats.append({"what": "force web", "probe": probe, "start": w0, "end": w1,
-                  "terms": [int(nterms[0]), int(min(nterms)), int(max(nterms))]})
 
     # ---- B2: the update repeated every step --------------------------------------------
     b2s = q_end + 6
@@ -229,8 +148,8 @@ def build(frames, cams, metrics, callouts, cfg, W, H, run_dir, params):
                 o["safe"] = [M, W - M, M, H - M]
         f["ops"] = ops[i]
         f["nuclei_px"] = nuc_px[i].tolist()
-    sheet = [0, w0 + 30, p0 + 30, b2s + 40, b2e + 60, r0 + 60, e0 + 40]
-    return live, {"beats": beats, "probe": probe, "sheet_frames": sheet,
+    sheet = [0, s0 + 45, p0 + 30, b2s + 40, b2e + 60, r0 + 60, e0 + 40]
+    return live, {"beats": beats, "sheet_frames": sheet,
                   "solver": {"energy_log": str(Path(run_dir) / "energy.csv"), "n_particles": n_part,
                              "n_steps": log["n_steps"],
                              "final_energy_error": float(log["dE"][-1]),

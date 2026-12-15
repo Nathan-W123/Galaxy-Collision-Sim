@@ -2,7 +2,7 @@
 
     python -m render.check_cut output/renders/linkedin_4x5/galaxy_collision_4x5.mp4
 
-Checks: container/stream spec, frame 0, motion (frame-to-frame difference), clock vs
+Checks: container/stream spec, frame 0, motion (frame-to-frame difference), hard cuts, clock vs
 snapshot times, snapshots behind every frame, text vs galaxy nuclei, text inside the
 margins, on-screen numbers vs measured metrics.  Writes <clip>_checks.txt and a
 phone-size (390 px wide) contact sheet <clip>_phone.png.
@@ -68,17 +68,12 @@ def runs(mask):
 def check_solver(lay, rows, run_dirs, metrics, check, lines, shown, t_end):
     """Solver-math cut: every number on screen recomputed here from the run's own files."""
     import csv as _csv
-    from nbody.io import read_snapshot
-    from nbody.tree import Octree
-    from nbody.units import G
     run_dir = run_dirs[0]
     with open(run_dir / "energy.csv") as fh:
         log = list(_csv.DictReader(fh))
     n_steps = len(log) - 1
     E = np.array([float(r["energy"]) for r in log])
     dE = np.abs(E - E[0]) / abs(E[0])
-    st = np.load(run_dir / "static.npz")
-    N = len(st["mass"])
     sim = __import__("yaml").safe_load((run_dir / "params.yaml").read_text())["simulation"]
     dt = float(sim["dt_myr"])
     readout = lambda k: f"energy error {100 * dE[k]:.3f}%"
@@ -92,7 +87,6 @@ def check_solver(lay, rows, run_dirs, metrics, check, lines, shown, t_end):
     # energy.csv agrees with the snapshots it was logged with
     bad_e = sum(abs(float(r["total_energy"]) - E[int(r["step"])]) > 1e-6 * abs(E[0]) for r in rows)
     check(bad_e == 0, f"energy.csv energy == snapshot energy on every shown frame ({bad_e} mismatches)")
-    probe = lay.get("probe")
     n_live, bad = {}, {}
     for fr, r in zip(lay["frames"], rows):
         k = int(r["step"])
@@ -100,11 +94,6 @@ def check_solver(lay, rows, run_dirs, metrics, check, lines, shown, t_end):
             n_live[key] = n_live.get(key, 0) + 1
             if key == "readout":
                 want = readout(k)
-            elif key == "probe_terms":
-                pos = read_snapshot(REPO / r["snapshot_file"])["pos"].astype(np.float64)
-                cnt = Octree(pos, st["mass"], float(sim["theta"]), int(sim["leaf_size"]), True).accel(
-                    float(sim["softening_kpc"]), G, return_counts=True)[2]
-                want = f"1 star: {int(cnt[probe]):,} force terms\ninstead of {N - 1:,}"
             else:
                 want = object()                 # unknown live value: never counts as verified
             if txt != want:
@@ -122,6 +111,8 @@ def main(argv=None):
     ap.add_argument("clip")
     ap.add_argument("--static-threshold", type=float, default=0.25,
                     help="mean |frame diff| (0-255 grey levels, sim area) below which a frame counts as near-static")
+    ap.add_argument("--cut-ratio", type=float, default=3.0,
+                    help="a frame change larger than this multiple of its neighbours' counts as a hard cut")
     a = ap.parse_args(argv)
     clip = Path(a.clip)
     d = clip.parent
@@ -182,6 +173,15 @@ def main(argv=None):
     check(not stretches, f"no near-static stretch longer than 1 s (longest {longest:.2f} s)")
     for s, e in stretches:
         lines.append(f"      static stretch frames {s}-{e + 1} ({(e - s + 1) / fps:.2f} s)")
+    # hard cuts: one frame change far above the changes around it (the picture jumps or snaps)
+    ratio = np.array([dsim[i] / max(float(np.median(np.r_[dsim[max(0, i - 8):i], dsim[i + 1:i + 9]])), 1e-6)
+                      for i in range(len(dsim))])
+    worst = int(np.argmax(ratio))
+    check(ratio.max() <= a.cut_ratio,
+          f"no hard cuts (largest frame change {ratio.max():.1f}x its neighbours, frames {worst}-{worst + 1}; "
+          f"limit {a.cut_ratio:g}x)")
+    for i in np.flatnonzero(ratio > a.cut_ratio):
+        lines.append(f"      hard cut frames {i}-{i + 1} ({(i + 1) / fps:.2f} s): {ratio[i]:.1f}x")
 
     # 4. snapshots behind every frame, time and clock
     run_dirs = {str(Path(r["snapshot_file"]).parent.parent) for r in rows}

@@ -159,6 +159,15 @@ def ease(x):
     return x * x * (3 - 2 * x)
 
 
+def orbit_progress(u, u1):
+    """End-orbit progress for u in [0, 1]: starts at rest, accelerates over [0, u1], then moves at
+    constant speed; continuous position and speed, reaches 1 at u = 1.  u1 = 0 gives linear."""
+    if u1 <= 0:
+        return u
+    a = 1.0 / (u1 * (2.0 - u1))
+    return a * u * u if u < u1 else a * (u1 * u1 + 2.0 * u1 * (u - u1))
+
+
 def fill(template, values):
     return template.format(**values) if template else None
 
@@ -188,22 +197,38 @@ def plan(cfg, metrics, meta):
     o = seg["opener"]
     s0 = int(round(float(o["start_gyr"]) * 1e3 / dt))
     k = int(round(float(o["every_myr"]) / dt))
-    for i in range(int(o["frames"])):
-        frames.append({"segment": "opener", "step": s0 + i * k,
-                       "push": float(o["push_in"]) * i / (int(o["frames"]) - 1),
-                       "dscale": float(o.get("distance_scale", 1.0))})
+    n_o, dip = int(o["frames"]), int(o.get("fade_out_frames", 0))
+    for i in range(n_o):
+        fr = {"segment": "opener", "step": s0 + i * k,
+              "push": float(o["push_in"]) * i / (n_o - 1),
+              "dscale": float(o.get("distance_scale", 1.0))}
+        if dip and i >= n_o - dip:            # dip to black: the opener is a later moment, the
+            fr["dim"] = ease((n_o - i) / (dip + 1))   # setup starts again at t = 0
+        frames.append(fr)
     su = seg["setup"]
     k = int(round(float(su["every_myr"]) / dt))
+    fin = int(su.get("fade_in_frames", 0))
     for i in range(int(su["frames"])):
-        frames.append({"segment": "setup", "step": i * k})
+        fr = {"segment": "setup", "step": i * k}
+        if i < fin:
+            fr["dim"] = ease((i + 1) / (fin + 1))
+        frames.append(fr)
     pr = seg["process"]
     start = frames[-1]["step"] + k
     for s in staircase(start, s_end, int(pr["frames"]), pr["speed"], dt):
         frames.append({"segment": "process", "step": s})
-    n_tail = int(seg["result"]["frames"]) + int(seg["endcard"]["frames"])
+    n_res = int(seg["result"]["frames"])
+    n_tail = n_res + int(seg["endcard"]["frames"])
+    dim_end = float(seg["endcard"].get("dim", 0.55))
+    dim_n = int(seg["endcard"].get("dim_frames", 0))
+    u1 = float(cfg["camera"].get("end_orbit_ease", 0.0))
     for i in range(n_tail):
-        frames.append({"segment": "result" if i < int(seg["result"]["frames"]) else "endcard",
-                       "step": s_end, "orbit": i / (n_tail - 1)})
+        fr = {"segment": "result" if i < n_res else "endcard", "step": s_end,
+              "orbit": orbit_progress(i / (n_tail - 1), u1)}
+        if i >= n_res:                        # end card: the galaxy dims (over dim_frames)
+            j = i - n_res + 1
+            fr["dim"] = dim_end if j >= dim_n else 1.0 - (1.0 - dim_end) * ease(j / dim_n)
+        frames.append(fr)
     missing = [f["step"] for f in frames if f["step"] not in have]
     if missing:
         raise SystemExit(f"snapshots missing for steps {missing[:5]}...")
@@ -358,6 +383,15 @@ def autoframe(frames, cfg, R, L, dt):
             d = need(frames[idx[0]]["step"], frames[idx[0]], pct_end, bx)
             for i in idx:
                 frames[i]["dist"] = d
+            if a.get("result_blend_frames"):
+                # glide from the process framing to the result framing instead of cutting:
+                # `before` frames of the process and `after` frames of the result share one eased move
+                nb, na = (int(v) for v in a["result_blend_frames"])
+                i0 = idx[0]
+                d_prev, lo = frames[i0 - 1]["dist"], i0 - nb
+                for i in range(max(lo, 0), i0 + na):
+                    w = ease((i - lo + 1) / (nb + na + 1))
+                    frames[i]["dist"] = (1 - w) * (frames[i]["dist"] if i < i0 else d_prev) + w * d
             continue
         raw = np.array([need(frames[i]["step"], frames[i], pct, bx) for i in idx])
         sm = gaussian_filter1d(maximum_filter1d(raw, size=2 * win + 1, mode="nearest"), sig, mode="nearest")
@@ -382,12 +416,11 @@ def pixel_keys(frames, cfg, R, cam):
     for f in frames:
         if f["step"] not in snap_sha:
             snap_sha[f["step"]] = sha256_file(R.run_dir / "snapshots" / f"snap_{f['step']:07d}.npz")
-    dim_end = float(cfg["segments"]["endcard"].get("dim", 0.55))
     for f in frames:
         key = {"v": 1, "code": code, "static": static, "snap": snap_sha[f["step"]],
                "cam": {k: repr(float(v)) for k, v in cam.params(f).items()},
                "fov": repr(float(cam.fov)), "shift": repr(float(cam.shift)), "size": [R.W, R.H],
-               "style": R.style, "dim": dim_end if f["segment"] == "endcard" else 1.0,
+               "style": R.style, "dim": f.get("dim", 1.0),
                "frame": f["frame"] if R.style.get("dither", True) else None}
         f["pixel_key"] = hashlib.sha256(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()
 
@@ -419,8 +452,8 @@ def _work(f):
         c = cam.make(f, R.ss)
         dens, pts = R.splat(pos, c)
         img = R.shade(dens, f["frame"], pts)
-        if f["segment"] == "endcard":
-            img = img * float(_G["cfg"]["segments"]["endcard"].get("dim", 0.55))
+        if f.get("dim", 1.0) != 1.0:
+            img = img * float(f["dim"])
         im = Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB")
         if cached is not None:
             tmp = cached.with_name(f"{cached.stem}.{os.getpid()}.tmp.png")

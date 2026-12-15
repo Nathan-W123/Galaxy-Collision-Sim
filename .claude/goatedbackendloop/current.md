@@ -18,6 +18,8 @@ Request: LinkedIn 4:5 re-cut (1080x1350, 30 fps, 19-22 s, no audio): opener / se
 - [x] render/annotate_math.py + config linkedin_4x5_math.yaml; check_cut recomputes every solver number from the run files
 - [x] frame cache (output/cache/frames, content-keyed): text-only edits re-use all galaxy frames (user request)
 - [x] v3 trimmed per user: no per-star label, no sub-line, no per-step terms, readout = energy error only; context line above the equation; real superscript exponent (34 px)
+- [x] force web removed per user ("white lines look bad and are confusing")
+- [ ] no hard cuts per user: dip to black at 1.5 s, clock eases in/out of the process, camera glides into the result, end card dims over 0.5 s, eased end orbit; check_cut fails any frame change > 3x its neighbours
 ## Observations
 - 2026-12-01 stills before rendering caught an orphaned headline line ("laptop.") and an undersized opener
 - 2026-12-01 hand-tuned camera distances let tails leave the frame; computing framing from the data (99.5 % of stars in the safe box) fixed it in one pass
@@ -26,4 +28,5 @@ Request: LinkedIn 4:5 re-cut (1080x1350, 30 fps, 19-22 s, no audio): opener / se
 - 2026-12-13 redesign per D-09 (render/annotate.py, render/configs/linkedin_4x5_annotated.yaml)
 - 2026-12-13 the contact sheet of lock frames caught the tail label flying 190 px in one frame during its hold: per-frame placement followed a metric (tail direction) that flips during the second passage; the automated checks all passed on that version
 - 2026-12-14 first force-web still was unreadable (cell outlines of dark-matter halo nodes filled the frame); weighting each line by its term's pull (m / (r^2 + eps^2)) made the structure legible
+- 2026-12-15 the user saw the 16 s cut on playback. Every check had passed: the motion check only looks for stretches that are too static, never too jumpy. A neighbour-ratio check flags the three cuts at 11-22x; normal frames are at most 1.1x
 ## Handoff

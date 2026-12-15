@@ -462,14 +462,6 @@ def draw(im, ops):
                     d.arc([cx - r, cy - r, cx + r, cy + r], s, s + step * frac, fill=WHITE + (a,), width=op["width"])
             else:
                 d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=WHITE + (a,), width=op["width"])
-        elif t == "web":
-            # one star's force sum: a line to every term, brighter for stronger pulls
-            p0 = tuple(op["p0"])
-            strong = op.get("strong", 0.45)
-            for q, al in sorted(zip(op["pts"], op["alpha"]), key=lambda x: x[1]):
-                a = int(255 * al)
-                if a > 0:
-                    d.line([p0, tuple(q)], fill=WHITE + (a,), width=2 if al >= strong else 1)
         elif t == "dot":
             a = int(255 * op["alpha"])
             cx, cy = op["c"]
