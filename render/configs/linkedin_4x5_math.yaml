@@ -1,5 +1,5 @@
 # LinkedIn re-cut v3 (solver math): 1080x1350 (4:5), 30 fps, no audio, 20.5 s.
-# Timeline: opener 0-3.5 s, approach 3.5-4.5 s, collision 4.5-16 s, result 16-19 s, end card 19-20.5 s.
+# Timeline: opener 0-3.5 s, approach 3.5-4.5 s, collision 4.5-16 s, result 16-19 s, end card 19-20.5 s (no link).
 # Instead of story callouts the text shows what the engine computes (render/annotate_math.py):
 # the softened gravity sum (with how often it is recalculated), the kick-drift-kick update, and
 # the live energy error read from the run's energy.csv.
@@ -56,7 +56,6 @@ annotations:            # sizes: headline 66, result/title 58, equation 50, labe
   readout_px: 38
   context_px: 38
   clock_px: 48
-  link_px: 38
   equation_until_s: 7.6  # the equation (shown at once at 3.5 s) leaves at this video time
   endcard_stagger: 0     # end-card lines appear whole (the card is 1.5 s)
   update_s: 4.6          # how long the update rule stays
@@ -73,7 +72,6 @@ text:
   result_2: "{flung_pct:.1f}% of stars flung beyond 30 kpc"
   end_1: "Galaxy-Collision-Sim"
   end_2: "Built from scratch in\nPython · NumPy · SciPy · Numba"
-  end_3: "github.com/Nathan-W123/Galaxy-Collision-Sim"   # check_cut compares this with the git remote
   clock: "{t:.2f} billion years"
 
 style:                        # look B (crisp stars + smooth light) on pure black

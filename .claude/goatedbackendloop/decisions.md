@@ -79,3 +79,4 @@
   - Link text without "open source": the repository has no LICENSE file, so it isn't open source in the legal sense. Offered to add one.
 - Source: stated by user (table); the two choices are mine.
 - Revisit if: the link feels rushed, which would mean a 2 s end card.
+- Update 2026-12-17: the user said "no link or open source", so the end card shows the title and the Python line only. `end_3` is removed from the config. The link check in check_cut stays and only runs when a link is shown.

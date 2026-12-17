@@ -233,9 +233,9 @@ frame. `render/configs/linkedin_4x5.yaml` is v1, which used caption bands.
 | 3.5–4.5 s | approach: clock 0 → 0.2 Gyr |
 | 4.5–16 s | collision |
 | 16–19 s | result |
-| 19–20.5 s | end card with the repository link |
+| 19–20.5 s | end card |
 
-`render.check_cut` checks that the link equals the git remote.
+If the end card ever carries a GitHub link (`text.end_3`), `render.check_cut` checks it against the git remote.
 
 It shows the solver instead of story callouts (`render/annotate_math.py`):
 - the softened gravity sum the engine evaluates for every particle, under a line saying how
