@@ -84,6 +84,16 @@ def check_solver(lay, rows, run_dirs, metrics, check, lines, shown, t_end):
     }
     for k, s in expect.items():
         check(s in shown, f"on-screen '{s}' ({k}) matches the run's files")
+    # any repository link on screen is this repository (its git remote)
+    import re
+    import subprocess
+    links = sorted(set(re.findall(r"github\.com/[\w.-]+/[\w.-]+", shown)))
+    if links:
+        remote = subprocess.run(["git", "-C", str(REPO), "remote", "get-url", "origin"],
+                                capture_output=True, text=True).stdout.strip()
+        repo = re.sub(r"\.git$", "", re.sub(r"^.*github\.com[/:]", "github.com/", remote))
+        check(all(l.lower() == repo.lower() for l in links),
+              f"on-screen link {', '.join(links)} == git remote ({repo or 'none'})")
     # energy.csv agrees with the snapshots it was logged with
     bad_e = sum(abs(float(r["total_energy"]) - E[int(r["step"])]) > 1e-6 * abs(E[0]) for r in rows)
     check(bad_e == 0, f"energy.csv energy == snapshot energy on every shown frame ({bad_e} mismatches)")

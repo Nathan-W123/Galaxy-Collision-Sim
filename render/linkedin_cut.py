@@ -202,6 +202,8 @@ def plan(cfg, metrics, meta):
         fr = {"segment": "opener", "step": s0 + i * k,
               "push": float(o["push_in"]) * i / (n_o - 1),
               "dscale": float(o.get("distance_scale", 1.0))}
+        if o.get("rotate_deg"):
+            fr["spin"] = float(o["rotate_deg"]) * i / (n_o - 1)
         if dip and i >= n_o - dip:            # dip to black: the opener is a later moment, the
             fr["dim"] = ease((n_o - i) / (dip + 1))   # setup starts again at t = 0
         frames.append(fr)
@@ -320,6 +322,8 @@ class CutCamera:
         az = self.az0 + self.c_az(t)
         if "push" in f:
             dist *= (1.0 if "dist" in f else f.get("dscale", 1.0)) * (1.0 - f["push"])
+        if "spin" in f:                       # opener: slow turn so the hook never looks frozen
+            az += f["spin"]
         if "orbit" in f:
             az += self.orbit_deg * f["orbit"]
             dist *= 1.0 - self.end_zoom * f["orbit"]

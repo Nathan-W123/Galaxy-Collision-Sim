@@ -1,7 +1,8 @@
-# LinkedIn re-cut v3 (solver math): 1080x1350 (4:5), 30 fps, no audio, 21.5 s.
+# LinkedIn re-cut v3 (solver math): 1080x1350 (4:5), 30 fps, no audio, 20.5 s.
+# Timeline: opener 0-3.5 s, approach 3.5-4.5 s, collision 4.5-16 s, result 16-19 s, end card 19-20.5 s.
 # Instead of story callouts the text shows what the engine computes (render/annotate_math.py):
 # the softened gravity sum (with how often it is recalculated), the kick-drift-kick update, and
-# the live energy error read from the run's energy.csv.  Same timing as v2.
+# the live energy error read from the run's energy.csv.
 run: output/runs/linkedin_collision_72k_counts
 out: output/renders/linkedin_4x5_v3
 video_name: galaxy_collision_4x5.mp4
@@ -15,14 +16,18 @@ segments:
   # transitions: no hard cuts.  The opener (a later moment) dips through black into t = 0, the
   # simulated clock speeds up out of the setup and slows into 2.2 Gyr, the camera glides into the
   # result framing, and the end card dims over half a second.  Every frame is still one snapshot.
-  opener:  {frames: 45, start_gyr: 0.40, every_myr: 2, push_in: 0.035, distance_scale: 0.75,
-            fade_out_frames: 8}                                           # 1.5 s
-  setup:   {frames: 60, every_myr: 1, fade_in_frames: 8}                  # 2.0 s, t = 0.000 -> 0.059
-  process: {frames: 375,                                                  # 12.5 s, -> 2.2 Gyr
-            speed: [[0.06, 1.5], [0.14, 5], [0.18, 5], [0.22, 2.5], [0.48, 2.5], [0.6, 7], [1.15, 7],
+  # opener: the tails grow while it plays, so the auto-framing eases out ~25 %; the camera
+  # turns 18 deg so the hook never looks frozen
+  opener:  {frames: 105, start_gyr: 0.40, every_myr: 1, push_in: 0.08, rotate_deg: 18,
+            distance_scale: 0.75, fade_out_frames: 8}                     # 3.5 s, t = 0.40 -> 0.504
+  setup:   {frames: 8, every_myr: 4, fade_in_frames: 8}                   # 0.27 s, t = 0 -> 0.028
+  process: {frames: 367,                                                  # 12.2 s, -> 2.2 Gyr
+            # the approach runs fast (about 1 s to 0.19 Gyr), then the collision keeps the
+            # v3 pacing: slow through the first pass, slowing into 2.2 Gyr
+            speed: [[0.0, 5], [0.05, 6.5], [0.15, 6.5], [0.22, 2.5], [0.48, 2.5], [0.6, 7], [1.15, 7],
                     [1.25, 4], [1.6, 4], [1.75, 9], [2.0, 9], [2.2, 2]]}
-  result:  {frames: 105}                                                  # 3.5 s, final snapshot
-  endcard: {frames: 60, dim: 0.55, dim_frames: 15}                        # 2.0 s, final snapshot
+  result:  {frames: 90}                                                   # 3.0 s, final snapshot
+  endcard: {frames: 45, dim: 0.55, dim_frames: 15}                        # 1.5 s, final snapshot
 
 camera:                       # presentation only; keyed by simulation time (Gyr)
   fov_deg: 38
@@ -51,7 +56,9 @@ annotations:            # sizes: headline 66, result/title 58, equation 50, labe
   readout_px: 38
   context_px: 38
   clock_px: 48
-  equation_until_s: 5.5  # the equation leaves at this video time
+  link_px: 38
+  equation_until_s: 7.6  # the equation (shown at once at 3.5 s) leaves at this video time
+  endcard_stagger: 0     # end-card lines appear whole (the card is 1.5 s)
   update_s: 4.6          # how long the update rule stays
 
 text:
@@ -66,6 +73,7 @@ text:
   result_2: "{flung_pct:.1f}% of stars flung beyond 30 kpc"
   end_1: "Galaxy-Collision-Sim"
   end_2: "Built from scratch in\nPython · NumPy · SciPy · Numba"
+  end_3: "github.com/Nathan-W123/Galaxy-Collision-Sim"   # check_cut compares this with the git remote
   clock: "{t:.2f} billion years"
 
 style:                        # look B (crisp stars + smooth light) on pure black

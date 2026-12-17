@@ -64,3 +64,18 @@
   boundaries); keeping the story callouts alongside the math (too much text).
 - Source: stated by user
 - Revisit if: viewers lose the story (no event labels); the v2 cut stays available.
+
+### D-11 · v3 re-timed for retention (user's table, 2026-12-17)
+- Decision:
+  - The opener is 3.5 s, turning 18°.
+  - The approach is about 1 s: the clock runs 0 → 0.2 Gyr fast; the setup segment is 8 frames.
+  - The collision keeps its 4.5–16 s span and pacing, within ±11 Myr at matching frames.
+  - The result is 3 s and the end card 1.5 s, so the remnant is on screen 4.5 s in total.
+  - The equation appears whole.
+  - The end card shows the repository link.
+- Why: the user's table. The headline left before it could be read, and "two soft blobs on black" stalled the original post.
+- Choices made here:
+  - End card 1.5 s, not 1 s: that's the least time to read three lines including a URL. The table's "about 4 s" of remnant against its "keep result 3 s" left about 1 s.
+  - Link text without "open source": the repository has no LICENSE file, so it isn't open source in the legal sense. Offered to add one.
+- Source: stated by user (table); the two choices are mine.
+- Revisit if: the link feels rushed, which would mean a 2 s end card.

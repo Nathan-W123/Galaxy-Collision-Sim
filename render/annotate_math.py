@@ -3,11 +3,11 @@ that produced the frames instead of story callouts.
 
   * opener   the headline (as in render/annotate.py)
   * setup    what the engine sums for every particle (softened Newtonian gravity), under a
-             context line saying how often it is recalculated
+             context line saying how often it is recalculated; both appear at once
   * process  the kick-drift-kick update the integrator repeats every step
   * always   the energy error |E(t) - E(0)| / |E(0)| of the frame's own step, read from the
              run's energy.csv, next to the clock; it locks when the run ends
-  * result   result phrase; end card as before
+  * result   result phrase; end card with the repository link (end_3, if given)
 
 Every number comes from the run itself (energy.csv, logged by nbody/run.py at every step).
 """
@@ -83,10 +83,11 @@ def build(frames, cams, metrics, callouts, cfg, W, H, run_dir, params):
     _, wc, hc = layout_words(ctx, XS, "center")
     bc = np.array([(W - wc) / 2, M + 4, (W + wc) / 2, M + 4 + hc])
     bq = np.array([(W - wq) / 2, bc[3] + 16, (W + wq) / 2, bc[3] + 16 + hq])
-    for i in range(s0, q_end):
-        ops[i].append(text_op(ctx, XS, bc, i, s0 + 2, q_end, "label", align="center", stagger=2))
-        ops[i].append(text_op(EQUATION, QS, bq, i, s0 + 12, q_end, "equation", align="center", stagger=2))
-    beats.append({"what": "equation", "text": ctx + " | " + EQUATION, "start": s0 + 2, "end": q_end})
+    q0 = s0 + int(A.get("equation_delay_frames", 2))
+    for i in range(s0, q_end):                 # whole lines fade in together (no typing)
+        ops[i].append(text_op(ctx, XS, bc, i, q0, q_end, "label", align="center", stagger=0))
+        ops[i].append(text_op(EQUATION, QS, bq, i, q0, q_end, "equation", align="center", stagger=0))
+    beats.append({"what": "equation", "text": ctx + " | " + EQUATION, "start": q0, "end": q_end})
 
     nuc_px = np.array(frames_nuclei(frames, cams, metrics))
 
@@ -124,13 +125,23 @@ def build(frames, cams, metrics, callouts, cfg, W, H, run_dir, params):
         ops[i].append(text_op(phr, RS, b1, i, r0 + 4, e0, "title", stagger=3))
     t1, wt, ht = layout_words(T["end_1"].format(**vals), RS, "center")
     t2_, ws, hs = layout_words(T["end_2"].format(**vals), LS, "center")
+    es = int(A.get("endcard_stagger", 2))
+    link = T.get("end_3")
+    KS = int(A.get("link_px", OS))
+    if link:
+        _, wk, hk = layout_words(link, KS, "center")
     for i in range(e0, e1 + 1):
         bt = np.array([(W - wt) / 2, M + 30, (W + wt) / 2, M + 30 + ht])
         bs2 = np.array([(W - ws) / 2, M + 30 + ht + 26, (W + ws) / 2, M + 56 + ht + hs])
         ops[i].append(text_op(T["end_1"].format(**vals), RS, bt, i, e0 + 1, e1 + 8, "title", align="center",
-                              stagger=2))
-        ops[i].append(text_op(T["end_2"].format(**vals), LS, bs2, i, e0 + 5, e1 + 8, "label", align="center",
-                              stagger=2))
+                              stagger=es))
+        ops[i].append(text_op(T["end_2"].format(**vals), LS, bs2, i, e0 + 3, e1 + 8, "label", align="center",
+                              stagger=es))
+        if link:                               # repository link under the Python line
+            bk = np.array([(W - wk) / 2, bs2[3] + 22, (W + wk) / 2, bs2[3] + 22 + hk])
+            ops[i].append(text_op(link, KS, bk, i, e0 + 5, e1 + 8, "link", align="center", stagger=es))
+    if link:
+        beats.append({"what": "link", "text": link, "start": e0 + 5, "end": e1})
 
     # ---- clock + progress bar (no event ticks: there are no event callouts) -------------
     t_end = metrics["t_end_gyr"]
@@ -148,7 +159,7 @@ def build(frames, cams, metrics, callouts, cfg, W, H, run_dir, params):
                 o["safe"] = [M, W - M, M, H - M]
         f["ops"] = ops[i]
         f["nuclei_px"] = nuc_px[i].tolist()
-    sheet = [0, s0 + 45, p0 + 30, b2s + 40, b2e + 60, r0 + 60, e0 + 40]
+    sheet = [0, (first("opener") + last("opener")) // 2, q0 + 12, p0 + 40, b2s + 40, b2e + 60, r0 + 60, e1]
     return live, {"beats": beats, "sheet_frames": sheet,
                   "solver": {"energy_log": str(Path(run_dir) / "energy.csv"), "n_particles": n_part,
                              "n_steps": log["n_steps"],
