@@ -20,7 +20,7 @@ Request: LinkedIn 4:5 re-cut (1080x1350, 30 fps, 19-22 s, no audio): opener / se
 - [x] v3 trimmed per user: no per-star label, no sub-line, no per-step terms, readout = energy error only; context line above the equation; real superscript exponent (34 px)
 - [x] force web removed per user ("white lines look bad and are confusing")
 - [x] no hard cuts per user: dip to black at 1.5 s, clock eases in/out of the process, camera glides into the result, end card dims over 0.5 s, eased end orbit; check_cut fails any frame change > 3x its neighbours (re-render 6.6 min, 564 frames; largest now 1.8x; all checks pass)
-- [ ] re-timed per user's table: opener 3.5 s (rotating), approach ~1 s, collision 4.5-16 s unchanged, result 3 s, end card 1.5 s with repo link; equation shown at once; check_cut verifies the link == git remote
+- [x] re-timed per user's table: opener 3.5 s (rotating), approach ~1 s, collision 4.5-16 s unchanged, result 3 s, end card 1.5 s with repo link; equation shown at once; check_cut verifies the link == git remote (render 6.8 min, 603 frames; all checks pass, largest frame change 2.0x)
 ## Observations
 - 2026-12-01 stills before rendering caught an orphaned headline line ("laptop.") and an undersized opener
 - 2026-12-01 hand-tuned camera distances let tails leave the frame; computing framing from the data (99.5 % of stars in the safe box) fixed it in one pass
